@@ -1,8 +1,22 @@
-# evkh
+<p align="center">
+  <img src="./assets/hero-banner.png" alt="evkh — reversible context folding hero banner" width="100%" />
+</p>
 
-*From Mongolian **эвхэх** — "to fold."*
+<h1 align="center">evkh</h1>
 
-Local-first, CPU-bounded, reversible context folding, structural code outlining, and exact evidence recovery for AI coding agents.
+<p align="center">
+  <em>From Mongolian <strong>эвхэх</strong> — "to fold."</em><br />
+  Local-first, CPU-bounded, reversible context folding, structural code outlining, and exact SHA-256 evidence recovery for AI coding agents.
+</p>
+
+<p align="center">
+  <a href="https://github.com/themuuln/evkh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/themuuln/evkh/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-10B981" /></a>
+  <img alt="Runtime: Node >= 20 | Bun" src="https://img.shields.io/badge/runtime-Node%20%E2%89%A520%20%7C%20Bun-334155" />
+  <img alt="Dependencies: 0" src="https://img.shields.io/badge/runtime%20deps-0-22D3EE" />
+  <img alt="MCP Tools: 9 safe tools" src="https://img.shields.io/badge/MCP-9%20safe%20tools%20%C2%B7%200%20shell%20exec-065F46" />
+  <img alt="Parsers: 14 deterministic" src="https://img.shields.io/badge/parsers-14%20deterministic-F59E0B" />
+</p>
 
 `evkh` shrinks large tool outputs (builds, tests, git, npm/pnpm/pip/cargo, Docker, kubectl, Terraform, GitHub Actions, SQL/psql, cloud deploys, logs, diffs, JSON, code, and search results) before they burn context tokens — while keeping **100% of critical diagnostics, exit codes, and truncation notices**, and storing immutable SHA-256-verified snapshots inside a workspace-isolated store with an auto-sharded persistent inverted index so agents can recover exact verbatim omitted lines on demand.
 
@@ -11,6 +25,21 @@ Local-first, CPU-bounded, reversible context folding, structural code outlining,
 - **Multilingual + morphological + bilingual concept recall** — Unicode + camelCase + prefix/n-gram similarity matching Latin, **Mongolian Cyrillic agglutinative inflections** (`төлбөр` → `төлбөрийн`, `холболт` → `холболтын`), zero-word-overlap **Mongolian Cyrillic↔EN & EN↔EN engineering concept expansion** (`санах ой хэтэрсэн гацалт` → `OOMKilled` / `heap allocation`), CJK unigrams/bigrams, Arabic, and Devanagari.
 - **Safe by design** — canonical workspace root jail, symlink-escape rejection, secret path & content blocking, binary skipping, and zero shell execution tools over MCP.
 - **Dual build (Node-only or Bun)** — build and run with pure Node.js (`>= 22.18`) using `stripTypeScriptTypes`, or produce compact single-file ESM bundles with Bun.
+
+## Why `evkh` & How It Works
+
+Naive head/tail truncation saves tokens on paper, but **drops buried errors** (`70.2%` diagnostic retention in our 23-fixture suite) and forces expensive full-file rereads. `evkh` folds repetitive noise while protecting 100% of error chains, exit codes, and diffs — and guarantees every single omitted line can be expanded verbatim by 1-based line range.
+
+![Before vs. After Context Folding](./assets/before-after-fold.svg)
+
+Every tool output or file read passes through a deterministic, single-threaded 4-step pipeline:
+
+![How evkh Works — 4-Step Pipeline](./assets/how-evkh-works.svg)
+
+- **Reversible 1-based snapshots:** Every fold stores the original output in a private workspace+session-scoped blob (`0o700`/`0o600`) with a SHA-256 digest. Calling `evkh_expand(snapshot_id, start, end)` recovers exact verbatim lines or explicitly flags `expired`, `forbidden`, `corrupted`, or `stale` snapshots.
+- **Structural outlines & cross-file symbols:** Instead of reading an entire 800-line file, `evkh_outline` extracts exact 1-based symbol spans (TS/JS, Python, Go, Rust, C-family, Markdown, JSON) and `evkh_symbol` finds cross-file definitions and references with enclosing scopes.
+- **Mongolian Cyrillic inflections & cross-lingual concepts:** Stem/prefix + character n-gram matching links agglutinative forms (`төлбөр` → `төлбөрийн`, `холболт` → `холболтын`), while clean-room bilingual concept clusters recall English `OOMKilled` / `heap allocation` from pure Mongolian queries like `санах ой хэтэрсэн гацалт` — with zero neural weights.
+- **Auto-sharded artifact search:** Postings stay inline in `search-index/manifest.json` under 16 snapshots (1 atomic write) and auto-promote to **16 FNV-1a lazy-loaded hash shards** at ≥16 snapshots for sub-20ms lookup across 120+ stored outputs without rerunning commands.
 
 ## Setup in 1 Prompt (Paste to Your AI Agent)
 
@@ -214,6 +243,8 @@ PreToolUse hooks always allow small files (`<4 KiB` / `<100` lines), explicit bo
 
 ### Local vs. Remote Host (Second Machine / SSH Tunnel / Tailscale)
 
+![Deployment Topology — Local MCP vs. Optional Remote Scorer](./assets/deployment-topology.svg)
+
 Keep **`evkh mcp`** and hooks **local** (direct root-jailed file access, zero open ports, ~67 MiB RSS). Use a second machine only for optional HTTP scoring/folding (`evkh serve`) — e.g., OMP clients or offloading an optional neural reranker:
 
 ```bash
@@ -277,6 +308,8 @@ if (symView.snapshotId && first) {
 4. **Immutable snapshot, auto-sharded inverted index & honest accounting** — save SHA-256-verified blobs (`0o700`/`0o600`), update `search-index/` (inline below 16 docs, auto-promoted to 16 FNV-1a shards above 16 docs), and log separate `scored`, `deterministic`, `lexical`, `incremental`, `unranked_bypass`, `held_out`, and `failed_bypass` metrics.
 
 ## Measured Local Benchmark (`v1.0.0`, 23 Fixtures, Node.js `v26.15.0` `darwin/arm64`)
+
+![Measured Benchmarks & Multi-Turn Break-Even](./assets/benchmark-chart.svg)
 
 Full 5-strategy table, fixture list, multi-turn `eval-session` results, and caveats live in [`docs/benchmarks.md`](./docs/benchmarks.md).
 
