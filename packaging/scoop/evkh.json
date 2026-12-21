@@ -1,0 +1,20 @@
+{
+  "version": "1.0.0",
+  "description": "Local-first, CPU-bounded, reversible context folding (эвхэх) and exact SHA-256 evidence recovery for AI coding agents.",
+  "homepage": "https://github.com/themuuln/evkh",
+  "license": "MIT",
+  "depends": ["nodejs"],
+  "url": "https://github.com/themuuln/evkh/archive/refs/heads/main.zip",
+  "extract_dir": "evkh-main",
+  "post_install": [
+    "node \"$dir\\scripts\\build.mjs\" --engine=node"
+  ],
+  "bin": [
+    ["dist\\cli.js", "evkh"]
+  ],
+  "checkver": "github",
+  "autoupdate": {
+    "url": "https://github.com/themuuln/evkh/archive/refs/tags/v$version.zip",
+    "extract_dir": "evkh-$version"
+  }
+}

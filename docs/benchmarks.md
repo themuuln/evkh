@@ -11,7 +11,7 @@ node dist/cli.js eval-session --format markdown
 
 - **Version:** `evkh` v1.0.0
 - **Date:** 2026-12-21
-- **Runtime:** Node.js `v26.15.0` (`darwin/arm64`)
+- **Runtime:** Node.js `v24.21.0` (`darwin/arm64`)
 - **Fixtures:** 23 (22 eligible + 1 short-bypass control, including a real codebase self-read of `src/core/pipeline.ts` and zero-word-overlap Mongolian→English `OOMKilled` recall)
 - **External competitors:** Probed via `--compare-external`; RTK, Headroom, and Repomix are not installed on PATH in this environment, so no third-party numbers are fabricated.
 
@@ -49,11 +49,11 @@ Defined in [`src/bench/fixtures.ts`](../src/bench/fixtures.ts):
 
 | Strategy | Gross reduction | Net reduction | Diag retention | Evidence recall | Exact recovery | Short bypass | Det p95 | Full p95 | Active CPU | Peak RSS | Modeled $/1k calls* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `raw` | 0% | 0% | 100% | 100% | 100% | 0.002 ms | 0 ms | 0.005 ms | 100% | 29.3 MiB | $3.5865 |
-| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0.002 ms | 0 ms | 0.015 ms | 93.6% | 29.33 MiB | $1.787 |
-| `lexical_only` | 63.86% | 63.86% | 100% | 100% | 13.04% | 0.015 ms | 0 ms | 16.649 ms | 100% | 59.66 MiB | $1.2945 |
-| `evkh_auto` | 71.52% | 71.52% | 100% | 100% | 100% | 0.282 ms | 5.858 ms | 18.684 ms | 94.1% | 67.08 MiB | $1.0183 |
-| `evkh_hybrid_sim` | 71.99% | 71.99% | 100% | 100% | 100% | 0.147 ms | 5.532 ms | 37.882 ms | 100% | 92.7 MiB | $1.0013 |
+| `raw` | 0% | 0% | 100% | 100% | 100% | 0.002 ms | 0 ms | 0.004 ms | 85.5% | 71.41 MiB | $3.7629 |
+| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0.001 ms | 0 ms | 0.012 ms | 96.8% | 108.31 MiB | $1.8186 |
+| `lexical_only` | 63.86% | 63.86% | 100% | 100% | 13.04% | 0.003 ms | 0 ms | 3.432 ms | 100% | 124.94 MiB | $1.3296 |
+| `evkh_auto` | 71.23% | 71.23% | 100% | 100% | 100% | 0.014 ms | 5.57 ms | 7.18 ms | 93.1% | 108.3 MiB | $1.0605 |
+| `evkh_hybrid_sim` *(oracle sim)* | 71.7% | 71.7% | 100% | 100% | 100% | 0.007 ms | 4.521 ms | 5.043 ms | 100% | 146.67 MiB | $1.0436 |
 
 ## Release Gates (`evkh_auto`)
 
@@ -61,23 +61,23 @@ Defined in [`src/bench/fixtures.ts`](../src/bench/fixtures.ts):
 | --- | --- | --- | --- |
 | Critical diagnostic retention | 100% | 100% | PASS |
 | Exact SHA-256 snapshot recovery | 100% | 100% | PASS |
-| Short-result bypass latency | <5 ms | 0.282 ms | PASS |
-| Deterministic path p95 latency | <20 ms | 5.858 ms | PASS |
-| Full pipeline p95 latency | <200 ms | 18.684 ms | PASS |
-| Peak RSS memory footprint | <150 MiB | 67.08 MiB | PASS |
-| Eligible output reduction | 50–80%+ | 71.52% (net 71.52%) | PASS |
+| Short-result bypass latency | <5 ms | 0.014 ms | PASS |
+| Deterministic path p95 latency | <20 ms | 5.57 ms | PASS |
+| Full pipeline p95 latency | <200 ms | 7.18 ms | PASS |
+| Peak RSS memory footprint | <150 MiB | 108.3 MiB | PASS |
+| Eligible output reduction | 50–80%+ | 71.23% (net 71.23%) | PASS |
 
 ## Multi-Turn Session Evaluation (`evkh eval-session`)
 
-MCP tool-schema overhead charged honestly on turn 1: **9 tools = 5,767 chars (~1,442 est. tokens; cached at 10% on subsequent turns)**.
+MCP tool-schema overhead charged honestly on turn 1: **9 tools = 5,767 chars (~1,442 est. tokens; cached at 10% on subsequent turns)**, summing every turn's cache-adjusted billed input:
 
 | Workflow | Turns | Raw est. tok | `evkh`+schema est. tok | Net savings | Cache-adj. savings | Break-even turn | Diag retention | Exact recovery |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `bug_fix_workflow` | 6 | 12723 | 4094 | 67.82% | 84.19% | 2 | 100% | 100% |
-| `incident_triage_workflow` | 5 | 9684 | 2293 | 76.32% | 74.86% | 1 | 100% | 100% |
-| `bilingual_infra_workflow` | 5 | 9770 | 2406 | 75.37% | 88% | 1 | 100% | 100% |
+| `bug_fix_workflow` | 6 | 12,723 | 4,111 | 67.69% | 63.82% | 2 | 100% | 100% |
+| `incident_triage_workflow` | 5 | 9,995 | 2,378 | 76.21% | 74.72% | 1 | 100% | 100% |
+| `bilingual_infra_workflow` | 5 | 9,770 | 2,437 | 75.06% | 73.43% | 1 | 100% | 100% |
 
-**Overall:** **72.67%** net savings (incl. MCP schema) · **84.35%** cache-adjusted savings · **100%** diagnostic retention · **100%** exact recovery.
+**Overall:** **72.53%** net savings (incl. MCP schema) · **70.01%** cache-adjusted savings · **100%** diagnostic retention · **100%** exact recovery.
 
 ## External Competitor Probe (`--compare-external`)
 
@@ -90,7 +90,9 @@ MCP tool-schema overhead charged honestly on turn 1: **9 tools = 5,767 chars (~1
 ## Methodology Caveats
 
 - \*Modeled cost is an illustrative estimate using script-aware local token estimates (`$3/MTok` uncached input, 50% cache hit at 10% rate), **not** provider-billed usage.
-- Token counts are local script-aware estimates (~1.5 chars/token for CJK, ~4 chars/token for other scripts), not exact tokenizer output from any single LLM vendor.
+- Token counts are local script-aware estimates (~1.5 chars/token for CJK, ~1.8 chars/token for Cyrillic/Mongolian reflecting BPE fertility disparity per Petrov et al., NeurIPS 2023, and ~4 chars/token for other scripts), not exact tokenizer output from any single LLM vendor.
 - Net reduction adds simulated follow-up expansion bytes whenever an evidence needle is omitted (25% of original when a snapshot exists, 50% when no snapshot exists).
-- `evkh_hybrid_sim` measures in-process score-blending overhead using simulated boosts, not a real neural model's accuracy.
+- Warm latency uses symmetric median-of-3 measurement across all 5 strategies.
+- `evkh_hybrid_sim` is an in-process **oracle score-blending ceiling** (peeks at ground-truth needles to measure blending overhead), **not** a real neural model's accuracy.
+- Multi-turn `eval-session` sums every turn's cache-adjusted billed input (`turnRaw = prior * 0.1 + current`), not just the final turn.
 - Live billed LLM agent sessions (Claude Code / Codex / Antigravity) remain separate from this local fixture suite; use `evkh verify-transcript <harness> <path>` to measure real exported JSONL transcripts.

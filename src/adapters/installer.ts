@@ -12,6 +12,7 @@ export interface InstallOptions {
   workspaceRoot?: string;
   withHooks?: boolean;
   hookMode?: 'assist' | 'enforce';
+  withStatusLine?: boolean;
   dryRun?: boolean;
 }
 
@@ -21,10 +22,13 @@ export interface InstallResult {
   dryRun: boolean;
   action: 'install' | 'uninstall';
   configPath: string;
+  settingsPath?: string;
   changed: boolean;
   withHooks: boolean;
+  withStatusLine?: boolean;
   commandSnippet?: string;
   preview?: string;
+  settingsPreview?: string;
   warnings: string[];
 }
 
@@ -45,26 +49,41 @@ function readJsonObj(filePath: string): Record<string, unknown> {
   }
 }
 
-function resolveTargetConfigPath(options: InstallOptions): string {
+function resolveTargetBaseDir(options: Partial<Pick<InstallOptions, 'scope' | 'targetDir' | 'workspaceRoot'>>): string {
   const scope = options.scope ?? 'user';
-  const base = options.targetDir
+  return options.targetDir
     ? resolve(options.targetDir)
     : scope === 'project'
       ? resolve(options.workspaceRoot ?? process.cwd())
       : homedir();
+}
+
+function resolveTargetConfigPath(options: InstallOptions): string {
+  const scope = options.scope ?? 'user';
+  const base = resolveTargetBaseDir(options);
 
   switch (options.harness) {
     case 'claude-code':
       return scope === 'project' ? join(base, '.mcp.json') : join(base, '.claude.json');
     case 'antigravity':
-      return scope === 'project'
-        ? join(base, '.gemini', 'antigravity-cli', 'mcp_config.json')
-        : join(base, '.gemini', 'antigravity-cli', 'mcp_config.json');
+      return join(base, '.gemini', 'config', 'mcp_config.json');
     case 'codex':
       return join(base, '.codex', 'config.toml');
     case 'omp':
       return join(base, '.omp', 'agent', 'config.yml');
   }
+}
+
+function resolveClaudeSettingsPath(options: InstallOptions): string {
+  return join(resolveTargetBaseDir(options), '.claude', 'settings.json');
+}
+
+function resolveAgyHooksPath(options: Partial<Pick<InstallOptions, 'scope' | 'targetDir' | 'workspaceRoot'>>): string {
+  const scope = options.scope ?? 'user';
+  const base = resolveTargetBaseDir(options);
+  return scope === 'project'
+    ? join(base, '.agents', 'hooks.json')
+    : join(base, '.gemini', 'config', 'hooks.json');
 }
 
 function buildMcpArgs(cliPath: string, workspaceRoot?: string): string[] {
@@ -94,6 +113,13 @@ function isManagedHookEntry(entry: unknown, harness: 'claude-code' | 'antigravit
     serialized.includes(`evkh hook ${harness}`) ||
     serialized.includes(`spotlight hook ${harness}`)
   );
+}
+
+function isManagedStatusLine(entry: unknown): boolean {
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+  const cmd = (entry as { command?: unknown }).command;
+  if (typeof cmd !== 'string') return false;
+  return /\bstatusline\b/.test(cmd) && (cmd.includes('evkh') || cmd.includes('cli.js'));
 }
 
 function mergeClaudeHook(
@@ -142,26 +168,33 @@ function mergeAgyHook(
   hookMode: 'assist' | 'enforce' = 'assist',
 ): Record<string, unknown> {
   const wsArg = workspaceRoot ? ` --workspace ${JSON.stringify(workspaceRoot)}` : '';
-  const hooks =
-    existing.hooks && typeof existing.hooks === 'object' && !Array.isArray(existing.hooks)
-      ? { ...(existing.hooks as Record<string, unknown>) }
-      : {};
-  const postTool = Array.isArray(hooks.PostToolUse) ? hooks.PostToolUse.slice() : [];
-  const filteredPost = postTool.filter(entry => !isManagedHookEntry(entry, 'antigravity'));
-  filteredPost.push({
-    matcher: 'read_file|run_command|grep_search',
-    command: `node ${JSON.stringify(cliPath)} hook antigravity --event post${wsArg}`,
-  });
-  hooks.PostToolUse = filteredPost;
-
-  const preTool = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse.slice() : [];
-  const filteredPre = preTool.filter(entry => !isManagedHookEntry(entry, 'antigravity'));
-  filteredPre.push({
-    matcher: 'read_file|grep_search',
-    command: `node ${JSON.stringify(cliPath)} hook antigravity --event pre --hook-mode ${hookMode}${wsArg}`,
-  });
-  hooks.PreToolUse = filteredPre;
-  return { ...existing, hooks };
+  const evkhHook: Record<string, unknown> = {
+    PreToolUse: [
+      {
+        matcher: 'read_file|view_file|grep_search',
+        hooks: [
+          {
+            type: 'command',
+            command: `node ${JSON.stringify(cliPath)} hook antigravity --event pre --hook-mode ${hookMode}${wsArg}`,
+            timeout: 10,
+          },
+        ],
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: 'run_command|read_file|grep_search',
+        hooks: [
+          {
+            type: 'command',
+            command: `node ${JSON.stringify(cliPath)} hook antigravity --event post${wsArg}`,
+            timeout: 10,
+          },
+        ],
+      },
+    ],
+  };
+  return { ...existing, evkh: evkhHook };
 }
 
 const TOML_START = '# >>> evkh >>>';
@@ -183,29 +216,92 @@ export function installHarness(options: InstallOptions): InstallResult {
   const withHooks = Boolean(options.withHooks);
   const dryRun = Boolean(options.dryRun);
 
-  if (options.harness === 'claude-code' || options.harness === 'antigravity') {
+  if (options.harness === 'claude-code') {
     const existing = readJsonObj(configPath);
-    let next = mergeMcpEntry(existing, options.cliPath, options.workspaceRoot);
-    if (withHooks) {
-      const hookMode = options.hookMode ?? 'assist';
-      next =
-        options.harness === 'claude-code'
-          ? mergeClaudeHook(next, options.cliPath, options.workspaceRoot, hookMode)
-          : mergeAgyHook(next, options.cliPath, options.workspaceRoot, hookMode);
-    }
+    const next = mergeMcpEntry(existing, options.cliPath, options.workspaceRoot);
     const serialized = JSON.stringify(next, null, 2) + '\n';
     const current = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
-    const changed = serialized !== current;
-    if (!dryRun && changed) atomicWrite(configPath, serialized);
+    const configChanged = serialized !== current;
+    if (!dryRun && configChanged) atomicWrite(configPath, serialized);
+
+    let settingsPath: string | undefined;
+    let settingsPreview: string | undefined;
+    let settingsChanged = false;
+    let withStatusLine = false;
+
+    if (withHooks || options.withStatusLine) {
+      settingsPath = resolveClaudeSettingsPath(options);
+      let settingsNext = readJsonObj(settingsPath);
+      if (withHooks) {
+        const hookMode = options.hookMode ?? 'assist';
+        settingsNext = mergeClaudeHook(settingsNext, options.cliPath, options.workspaceRoot, hookMode);
+      }
+      if (options.withStatusLine) {
+        settingsNext = {
+          ...settingsNext,
+          statusLine: {
+            type: 'command',
+            command: `node ${JSON.stringify(options.cliPath)} statusline --color`,
+          },
+        };
+        withStatusLine = true;
+      }
+      settingsPreview = JSON.stringify(settingsNext, null, 2) + '\n';
+      const settingsCurrent = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf8') : '';
+      settingsChanged = settingsPreview !== settingsCurrent;
+      if (!dryRun && settingsChanged) atomicWrite(settingsPath, settingsPreview);
+    }
+
     return {
       ok: true,
       harness: options.harness,
       dryRun,
       action: 'install',
       configPath,
-      changed,
+      settingsPath,
+      changed: configChanged || settingsChanged,
       withHooks,
+      withStatusLine,
       preview: serialized,
+      settingsPreview,
+      warnings,
+    };
+  }
+
+  if (options.harness === 'antigravity') {
+    const existing = readJsonObj(configPath);
+    const next = mergeMcpEntry(existing, options.cliPath, options.workspaceRoot);
+    const serialized = JSON.stringify(next, null, 2) + '\n';
+    const current = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
+    const changed = serialized !== current;
+    if (!dryRun && changed) atomicWrite(configPath, serialized);
+
+    let settingsPath: string | undefined;
+    let settingsPreview: string | undefined;
+    let settingsChanged = false;
+    if (withHooks) {
+      settingsPath = resolveAgyHooksPath(options);
+      const hookMode = options.hookMode ?? 'assist';
+      const hooksExisting = readJsonObj(settingsPath);
+      const hooksNext = mergeAgyHook(hooksExisting, options.cliPath, options.workspaceRoot, hookMode);
+      settingsPreview = JSON.stringify(hooksNext, null, 2) + '\n';
+      const hooksCurrent = existsSync(settingsPath) ? readFileSync(settingsPath, 'utf8') : '';
+      settingsChanged = settingsPreview !== hooksCurrent;
+      if (!dryRun && settingsChanged) atomicWrite(settingsPath, settingsPreview);
+    }
+
+    return {
+      ok: true,
+      harness: options.harness,
+      dryRun,
+      action: 'install',
+      configPath,
+      settingsPath,
+      changed: changed || settingsChanged,
+      withHooks,
+      withStatusLine: false,
+      preview: serialized,
+      settingsPreview,
       warnings,
     };
   }
@@ -279,6 +375,84 @@ export function uninstallHarness(options: Omit<InstallOptions, 'cliPath' | 'work
   const warnings: string[] = [];
   const dryRun = Boolean(options.dryRun);
 
+  if (options.harness === 'claude-code') {
+    const settingsPath = resolveClaudeSettingsPath({ ...options, cliPath: '', workspaceRoot: '' });
+    const configExists = existsSync(configPath);
+    const settingsExists = existsSync(settingsPath);
+    if (!configExists && !settingsExists) {
+      return {
+        ok: true,
+        harness: 'claude-code',
+        dryRun,
+        action: 'uninstall',
+        configPath,
+        settingsPath,
+        changed: false,
+        withHooks: false,
+        warnings,
+      };
+    }
+
+    const cleanClaudeObj = (obj: Record<string, unknown>, removeMcp: boolean): Record<string, unknown> => {
+      const out = { ...obj };
+      if (removeMcp && out.mcpServers && typeof out.mcpServers === 'object' && !Array.isArray(out.mcpServers)) {
+        const servers = { ...(out.mcpServers as Record<string, unknown>) };
+        delete servers.evkh;
+        delete servers.spotlight;
+        out.mcpServers = servers;
+      }
+      if (out.hooks && typeof out.hooks === 'object' && !Array.isArray(out.hooks)) {
+        const hooks = { ...(out.hooks as Record<string, unknown>) };
+        if (Array.isArray(hooks.PostToolUse)) {
+          hooks.PostToolUse = hooks.PostToolUse.filter(entry => !isManagedHookEntry(entry, 'claude-code'));
+        }
+        if (Array.isArray(hooks.PreToolUse)) {
+          hooks.PreToolUse = hooks.PreToolUse.filter(entry => !isManagedHookEntry(entry, 'claude-code'));
+        }
+        out.hooks = hooks;
+      }
+      if (isManagedStatusLine(out.statusLine)) {
+        delete out.statusLine;
+      }
+      return out;
+    };
+
+    let configChanged = false;
+    let preview: string | undefined;
+    if (configExists) {
+      const current = readFileSync(configPath, 'utf8');
+      // Also clean any legacy managed hooks/statusLine mistakenly written to configPath.
+      const serialized = JSON.stringify(cleanClaudeObj(readJsonObj(configPath), true), null, 2) + '\n';
+      configChanged = serialized !== current;
+      preview = serialized;
+      if (!dryRun && configChanged) atomicWrite(configPath, serialized);
+    }
+
+    let settingsChanged = false;
+    let settingsPreview: string | undefined;
+    if (settingsExists) {
+      const settingsCurrent = readFileSync(settingsPath, 'utf8');
+      const settingsSerialized = JSON.stringify(cleanClaudeObj(readJsonObj(settingsPath), false), null, 2) + '\n';
+      settingsChanged = settingsSerialized !== settingsCurrent;
+      settingsPreview = settingsSerialized;
+      if (!dryRun && settingsChanged) atomicWrite(settingsPath, settingsSerialized);
+    }
+
+    return {
+      ok: true,
+      harness: 'claude-code',
+      dryRun,
+      action: 'uninstall',
+      configPath,
+      settingsPath,
+      changed: configChanged || settingsChanged,
+      withHooks: false,
+      preview,
+      settingsPreview,
+      warnings,
+    };
+  }
+
   if (!existsSync(configPath)) {
     return {
       ok: true,
@@ -292,41 +466,62 @@ export function uninstallHarness(options: Omit<InstallOptions, 'cliPath' | 'work
     };
   }
 
-  if (options.harness === 'claude-code' || options.harness === 'antigravity') {
-    const current = readFileSync(configPath, 'utf8');
-    const obj = readJsonObj(configPath);
-    if (obj.mcpServers && typeof obj.mcpServers === 'object' && !Array.isArray(obj.mcpServers)) {
-      const servers = { ...(obj.mcpServers as Record<string, unknown>) };
-      delete servers.evkh;
-      delete servers.spotlight;
-      obj.mcpServers = servers;
-    }
-    if (obj.hooks && typeof obj.hooks === 'object' && !Array.isArray(obj.hooks)) {
-      const hooks = { ...(obj.hooks as Record<string, unknown>) };
-      if (Array.isArray(hooks.PostToolUse)) {
-        hooks.PostToolUse = hooks.PostToolUse.filter(
-          entry => !isManagedHookEntry(entry, options.harness as 'claude-code' | 'antigravity'),
-        );
+  if (options.harness === 'antigravity') {
+    const settingsPath = resolveAgyHooksPath(options);
+    const configExists = existsSync(configPath);
+    const settingsExists = existsSync(settingsPath);
+    let changed = false;
+    let preview: string | undefined;
+    if (configExists) {
+      const current = readFileSync(configPath, 'utf8');
+      const obj = readJsonObj(configPath);
+      if (obj.mcpServers && typeof obj.mcpServers === 'object' && !Array.isArray(obj.mcpServers)) {
+        const servers = { ...(obj.mcpServers as Record<string, unknown>) };
+        delete servers.evkh;
+        delete servers.spotlight;
+        obj.mcpServers = servers;
       }
-      if (Array.isArray(hooks.PreToolUse)) {
-        hooks.PreToolUse = hooks.PreToolUse.filter(
-          entry => !isManagedHookEntry(entry, options.harness as 'claude-code' | 'antigravity'),
-        );
+      // Also clean any legacy hooks block mistakenly written into mcp_config.json.
+      if (obj.hooks && typeof obj.hooks === 'object' && !Array.isArray(obj.hooks)) {
+        const hooks = { ...(obj.hooks as Record<string, unknown>) };
+        if (Array.isArray(hooks.PostToolUse)) {
+          hooks.PostToolUse = hooks.PostToolUse.filter(entry => !isManagedHookEntry(entry, 'antigravity'));
+        }
+        if (Array.isArray(hooks.PreToolUse)) {
+          hooks.PreToolUse = hooks.PreToolUse.filter(entry => !isManagedHookEntry(entry, 'antigravity'));
+        }
+        obj.hooks = hooks;
       }
-      obj.hooks = hooks;
+      const serialized = JSON.stringify(obj, null, 2) + '\n';
+      changed = serialized !== current;
+      preview = serialized;
+      if (!dryRun && changed) atomicWrite(configPath, serialized);
     }
-    const serialized = JSON.stringify(obj, null, 2) + '\n';
-    const changed = serialized !== current;
-    if (!dryRun && changed) atomicWrite(configPath, serialized);
+
+    let settingsChanged = false;
+    let settingsPreview: string | undefined;
+    if (settingsExists) {
+      const hooksCurrent = readFileSync(settingsPath, 'utf8');
+      const hooksObj = readJsonObj(settingsPath);
+      delete hooksObj.evkh;
+      delete hooksObj.spotlight;
+      const hooksSerialized = JSON.stringify(hooksObj, null, 2) + '\n';
+      settingsChanged = hooksSerialized !== hooksCurrent;
+      settingsPreview = hooksSerialized;
+      if (!dryRun && settingsChanged) atomicWrite(settingsPath, hooksSerialized);
+    }
+
     return {
       ok: true,
       harness: options.harness,
       dryRun,
       action: 'uninstall',
       configPath,
-      changed,
+      settingsPath,
+      changed: changed || settingsChanged,
       withHooks: false,
-      preview: serialized,
+      preview,
+      settingsPreview,
       warnings,
     };
   }

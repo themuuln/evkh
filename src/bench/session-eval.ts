@@ -77,6 +77,8 @@ function buildWorkflowSummary(
   const turns: SessionTurnResult[] = [];
   let rawPrior = 0;
   let evkhPrior = 0;
+  let rawSessionCum = 0;
+  let evkhSessionCum = 0;
   let rawTotal = 0;
   let evkhTotal = 0;
   let diagKeptTotal = 0;
@@ -91,10 +93,16 @@ function buildWorkflowSummary(
     const evkhTok = estimateTokens(t.evkhText);
     const diagKept = t.diagnostics.filter(d => t.evkhText.includes(d)).length;
 
-    const rawCum = Number((rawPrior * cacheMult + rawTok).toFixed(2));
+    // Sum every turn's billed input tokens (cached prior prefix + fresh turn tokens).
+    const turnRawCost = rawPrior * cacheMult + rawTok;
+    rawSessionCum += turnRawCost;
     // Charge full MCP tool schema tokens on turn 1, then cached prefix rate on later turns.
     const schemaCharge = turnNum === 1 ? mcpSchemaTokensEst : mcpSchemaTokensEst * cacheMult;
-    const evkhCum = Number((schemaCharge + evkhPrior * cacheMult + evkhTok).toFixed(2));
+    const turnEvkhCost = schemaCharge + evkhPrior * cacheMult + evkhTok;
+    evkhSessionCum += turnEvkhCost;
+
+    const rawCum = Number(rawSessionCum.toFixed(2));
+    const evkhCum = Number(evkhSessionCum.toFixed(2));
 
     if (breakEvenTurn === null && evkhCum < rawCum) {
       breakEvenTurn = turnNum;
@@ -321,7 +329,7 @@ export async function runSessionEvaluation(): Promise<SessionEvalReport> {
       overallCacheAdjustedSavingsPct: totalRawCache > 0 ? Number((((totalRawCache - totalEvkhCache) / totalRawCache) * 100).toFixed(2)) : 0,
       diagnosticsRetainedPct: Number(avgDiag.toFixed(2)),
       exactRecoveryPct: Number(avgRec.toFixed(2)),
-      note: 'Deterministic local multi-turn replay using script-aware token estimates and explicit MCP schema overhead (90% cache-read discount on prior turns). NOT live provider-billed API invoices.',
+      note: 'Deterministic local multi-turn replay summing every turn\'s cache-adjusted billed input (90% cache-read discount on prior turns + MCP tool schema charged on turn 1). Uses script-aware token estimates; NOT live provider-billed API invoices.',
     };
   } finally {
     rmSync(root, { recursive: true, force: true });

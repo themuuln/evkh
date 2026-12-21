@@ -12,6 +12,7 @@ import { HybridScorer } from './scorer.ts';
 import {
   DEFAULT_EXCLUDED_DIRS,
   WorkspaceSecurityError,
+  compileSafeRegExp,
   detectSecretContent,
   isBinaryBuffer,
   isSecretPath,
@@ -25,6 +26,7 @@ import {
   type SymbolLookupOptions,
   type SymbolLookupResult,
 } from './symbols.ts';
+import { countOmittedLines, formatCompactCount, formatFoldReport } from './report.ts';
 import { estimateTokens } from './tokenizer.ts';
 import type {
   AccountingSummary,
@@ -127,14 +129,34 @@ export class EvkhEngine {
     this.incrementalEnabled = options.incremental ?? true;
   }
 
-  private buildHeader(snapshotId: string, result: FoldResult, sourceLabel?: string, exitCode?: number): string {
-    const parts = [`evkh: snapshot=${snapshotId}`];
+  private buildHeader(
+    snapshotId: string,
+    result: FoldResult,
+    sourceLabel?: string,
+    exitCode?: number,
+    finalOutputChars?: number,
+    finalEstTokens?: number,
+  ): string {
+    const parts: string[] = [];
+    if (finalOutputChars !== undefined && finalEstTokens !== undefined) {
+      const pct =
+        result.originalChars > 0
+          ? Math.round(((result.originalChars - finalOutputChars) / result.originalChars) * 100)
+          : 0;
+      const savedTok = Math.max(0, result.estimatedOriginalTokens - finalEstTokens);
+      parts.push(
+        `evkh: ${formatCompactCount(result.originalChars)}→${formatCompactCount(finalOutputChars)} chars (-${pct}%, ~${formatCompactCount(savedTok)} est. tok saved)`,
+      );
+      parts.push(`snap=${snapshotId}`);
+    } else {
+      parts.push(`evkh: snapshot=${snapshotId}`);
+    }
     if (sourceLabel) parts.push(`source=${sourceLabel}`);
     parts.push(`lines=${result.originalLines}`);
     if (exitCode !== undefined) parts.push(`exit=${exitCode}`);
     if (result.partial) parts.push('partial=true');
     if (result.omittedRanges.length) {
-      parts.push(`expand omitted ranges with evkh_expand`);
+      parts.push('expand via evkh_expand');
     }
     return `[${parts.join(' | ')}]`;
   }
@@ -145,7 +167,15 @@ export class EvkhEngine {
     latencyMs: number,
     cpuMs: number,
     rssBytes: number,
-    extras: { hypChars?: number; hypTokens?: number; fallback?: boolean; error?: string; exitCode?: number } = {},
+    extras: {
+      hypChars?: number;
+      hypTokens?: number;
+      fallback?: boolean;
+      error?: string;
+      exitCode?: number;
+      sourcePath?: string;
+      cutLines?: number;
+    } = {},
   ): void {
     this.ledger.record({
       timestamp: Date.now(),
@@ -168,6 +198,8 @@ export class EvkhEngine {
       error: extras.error,
       snapshotId: result.snapshotId,
       exitCode: extras.exitCode,
+      sourcePath: extras.sourcePath,
+      cutLines: extras.cutLines,
     });
   }
 
@@ -303,7 +335,23 @@ export class EvkhEngine {
               sourcePath: options.sourcePath,
             });
             snapshotId = meta.id;
-            header = this.buildHeader(snapshotId, candidate, options.sourcePath, options.exitCode);
+            const provisionalHeader = this.buildHeader(
+              snapshotId,
+              candidate,
+              options.sourcePath,
+              options.exitCode,
+              candidate.output.length + 120,
+              estimateTokens(candidate.output) + 30,
+            );
+            const provisionalText = `${provisionalHeader}\n${candidate.output}`;
+            header = this.buildHeader(
+              snapshotId,
+              candidate,
+              options.sourcePath,
+              options.exitCode,
+              provisionalText.length,
+              estimateTokens(provisionalText),
+            );
           } else if (options.exitCode !== undefined) {
             header = `[evkh: exit=${options.exitCode}]`;
           }
@@ -316,15 +364,54 @@ export class EvkhEngine {
             };
           }
 
+          const finalOutputLines = finalOutput.split('\n').length;
+          const finalEstTokens = estimateTokens(finalOutput);
+          const cutLines = countOmittedLines(candidate.omittedRanges, candidate.originalLines, finalOutputLines);
+          if (snapshotId && candidate.trace) {
+            this.store.saveTrace(snapshotId, {
+              version: 1,
+              snapshotId,
+              tool,
+              category: candidate.category,
+              parser: candidate.parser,
+              sourcePath: options.sourcePath,
+              query: options.query,
+              originalChars: candidate.originalChars,
+              outputChars: finalOutput.length,
+              estimatedOriginalTokens: candidate.estimatedOriginalTokens,
+              estimatedOutputTokens: finalEstTokens,
+              originalLines: candidate.originalLines,
+              outputLines: finalOutputLines,
+              ...candidate.trace,
+              foldedOutput: finalOutput,
+              createdAt: Date.now(),
+            });
+          }
+          const report = formatFoldReport({
+            tool,
+            originalChars: candidate.originalChars,
+            outputChars: finalOutput.length,
+            estimatedOriginalTokens: candidate.estimatedOriginalTokens,
+            estimatedOutputTokens: finalEstTokens,
+            cutLines,
+            snapshotId,
+            sourcePath: options.sourcePath,
+            parser: candidate.parser,
+            exitCode: options.exitCode,
+            folded: true,
+          });
+          const { trace: _trace, ...cleanCandidate } = candidate;
+
           return {
             result: {
-              ...candidate,
+              ...cleanCandidate,
               output: finalOutput,
               outputChars: finalOutput.length,
-              outputLines: finalOutput.split('\n').length,
-              estimatedOutputTokens: estimateTokens(finalOutput),
+              outputLines: finalOutputLines,
+              estimatedOutputTokens: finalEstTokens,
               snapshotId,
               header,
+              report,
             },
             fallback,
           };
@@ -347,12 +434,17 @@ export class EvkhEngine {
     });
 
     const out = measured.value;
+    const cutLines = out.result.folded
+      ? countOmittedLines(out.result.omittedRanges, out.result.originalLines, out.result.outputLines)
+      : 0;
     this.recordResult(out.result, tool, measured.latencyMs, measured.cpuMs, measured.rssBytes, {
       hypChars: out.hypChars,
       hypTokens: out.hypTokens,
       fallback: out.fallback,
       error: out.error,
       exitCode: options.exitCode,
+      sourcePath: options.sourcePath,
+      cutLines,
     });
     return out.result;
   }
@@ -416,8 +508,12 @@ export class EvkhEngine {
         ),
       );
       if (measured.value) {
-        this.recordResult(measured.value, 'read', measured.latencyMs, measured.cpuMs, measured.rssBytes);
-        return measured.value;
+        const inc = measured.value;
+        this.recordResult(inc, 'read', measured.latencyMs, measured.cpuMs, measured.rssBytes, {
+          sourcePath: resolved.relativePath,
+          cutLines: countOmittedLines(inc.omittedRanges, inc.originalLines, inc.outputLines),
+        });
+        return inc;
       }
     }
 
@@ -457,7 +553,7 @@ export class EvkhEngine {
 
     let matcher: RegExp;
     if (options.regex) {
-      matcher = new RegExp(options.pattern, options.caseSensitive ? '' : 'i');
+      matcher = compileSafeRegExp(options.pattern, options.caseSensitive ? '' : 'i');
     } else {
       const escaped = options.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       matcher = new RegExp(escaped, options.caseSensitive ? '' : 'i');
@@ -620,10 +716,25 @@ export class EvkhEngine {
         snapshotId = meta.id;
       }
       const formatted = formatOutline(result, snapshotId);
-      return { ...result, snapshotId, formatted };
+      const origTok = estimateTokens(text);
+      const outTok = estimateTokens(formatted);
+      const outLines = formatted.split('\n').length;
+      const report = formatFoldReport({
+        tool: 'outline',
+        originalChars: text.length,
+        outputChars: formatted.length,
+        estimatedOriginalTokens: origTok,
+        estimatedOutputTokens: outTok,
+        cutLines: Math.max(0, result.totalLines - outLines),
+        snapshotId,
+        sourcePath: resolved.relativePath,
+        folded: formatted.length < text.length,
+      });
+      return { ...result, snapshotId, formatted, report };
     });
 
     const out = measured.value;
+    const outLines = out.formatted.split('\n').length;
     this.ledger.record({
       timestamp: Date.now(),
       workspaceId: this.store.workspaceId,
@@ -641,6 +752,8 @@ export class EvkhEngine {
       cpuMs: measured.cpuMs,
       rssBytes: measured.rssBytes,
       snapshotId: out.snapshotId,
+      sourcePath: resolved.relativePath,
+      cutLines: Math.max(0, out.totalLines - outLines),
     });
     return out;
   }
@@ -680,9 +793,23 @@ export class EvkhEngine {
       }
 
       const formatted = formatSymbolLookup(result);
+      const origChars = originalChars || formatted.length;
+      const origTok = estimateTokens('x'.repeat(origChars));
+      const outTok = estimateTokens(formatted);
+      const primarySnap = result.definitions.find(d => Boolean(d.snapshotId))?.snapshotId;
+      const report = formatFoldReport({
+        tool: 'symbol',
+        originalChars: origChars,
+        outputChars: formatted.length,
+        estimatedOriginalTokens: origTok,
+        estimatedOutputTokens: outTok,
+        snapshotId: primarySnap,
+        sourcePath: options.name,
+        folded: formatted.length < origChars,
+      });
       return {
-        result: { ...result, formatted },
-        originalChars: originalChars || formatted.length,
+        result: { ...result, formatted, report },
+        originalChars: origChars,
       };
     });
 
@@ -704,6 +831,7 @@ export class EvkhEngine {
       cpuMs: measured.cpuMs,
       rssBytes: measured.rssBytes,
       snapshotId: out.definitions.find(d => Boolean(d.snapshotId))?.snapshotId,
+      sourcePath: options.name,
     });
     return out;
   }

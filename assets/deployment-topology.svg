@@ -1,80 +1,82 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360" role="img" aria-label="evkh deployment topology comparing local stdio MCP versus optional remote HTTP scorer">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
     </style>
     <marker id="dtArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#666b75"/>
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#828385"/>
     </marker>
-    <marker id="dtArrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1ba6e0"/>
+    <marker id="dtArrInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7f9cff"/>
     </marker>
   </defs>
 
-  <!-- Outer pitch-black frame -->
-  <rect x="0.5" y="0.5" width="1199" height="359" rx="16" fill="#05070a" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <!-- Dark stage -->
+  <rect x="0.5" y="0.5" width="1199" height="359" rx="20" fill="#09090b" stroke="#25262b" stroke-width="1"/>
 
-  <!-- Minimal editorial header -->
-  <text x="36" y="42" class="sans" font-size="20" font-weight="600" letter-spacing="-0.025em" fill="#f3f4f6">Deployment topology</text>
-  <text x="1164" y="41" text-anchor="end" class="mono" font-size="11.5" fill="#666b75">local-first stdio MCP vs. optional second-machine HTTP scorer</text>
+  <!-- Editorial Header -->
+  <text x="36" y="34" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#8c8c8e">DEPLOYMENT · LOCAL VS. REMOTE</text>
+  <text x="36" y="60" class="sans" font-size="22" font-weight="600" letter-spacing="-0.025em" fill="#ededee">Deployment topology</text>
+  <text x="1164" y="56" text-anchor="end" class="mono" font-size="11" fill="#828385">local-first · loopback-only · zero-dep</text>
 
-  <!-- Left Pane: 100% Local (focused) -->
-  <rect x="36" y="64" width="548" height="264" rx="12" fill="#0f1218" stroke="#1ba6e0" stroke-opacity="0.45" stroke-width="1"/>
-  <text x="60" y="92" class="mono" font-size="10.5" fill="#34c174">DEFAULT · RECOMMENDED</text>
-  <text x="60" y="116" class="sans" font-size="17" font-weight="600" letter-spacing="-0.02em" fill="#f3f4f6">100% local stdio MCP</text>
-  <text x="560" y="92" text-anchor="end" class="mono" font-size="10.5" fill="#666b75">0 open ports</text>
+  <!-- Left Lit Panel: 100% Local (2px cyanotype top edge) -->
+  <rect x="36" y="80" width="548" height="248" rx="14" fill="#111214" stroke="#36383e" stroke-width="1"/>
+  <rect x="50" y="80" width="520" height="2.2" rx="1" fill="#7f9cff"/>
+  <text x="60" y="108" class="mono" font-size="10" letter-spacing="0.12em" fill="#4cc38a">DEFAULT · RECOMMENDED</text>
+  <text x="560" y="108" text-anchor="end" class="mono" font-size="10" letter-spacing="0.1em" fill="#828385">0 OPEN PORTS</text>
+  <text x="60" y="132" class="sans" font-size="17" font-weight="600" letter-spacing="-0.02em" fill="#ededee">100% local stdio MCP</text>
 
-  <!-- Local nodes -->
-  <rect x="60" y="140" width="144" height="90" rx="8" fill="#090c11" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="132" y="166" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#eef0f3">AI agent</text>
-  <text x="132" y="186" text-anchor="middle" class="sans" font-size="11" fill="#8b92a1">Claude Code</text>
-  <text x="132" y="202" text-anchor="middle" class="sans" font-size="11" fill="#8b92a1">Antigravity · Codex</text>
-  <text x="132" y="218" text-anchor="middle" class="mono" font-size="10" fill="#666b75">no daemon</text>
+  <!-- Local Raised Wells -->
+  <rect x="60" y="152" width="144" height="88" rx="10" fill="#17181b" stroke="#25262b" stroke-width="1"/>
+  <text x="132" y="177" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#ededee">AI agent</text>
+  <text x="132" y="196" text-anchor="middle" class="sans" font-size="11" fill="#a8a8aa">Claude Code</text>
+  <text x="132" y="212" text-anchor="middle" class="sans" font-size="11" fill="#a8a8aa">Antigravity · Codex</text>
+  <text x="132" y="228" text-anchor="middle" class="mono" font-size="9.8" fill="#828385">no daemon</text>
 
-  <line x1="208" y1="185" x2="234" y2="185" stroke="#1ba6e0" stroke-opacity="0.7" stroke-width="1.3" marker-start="url(#dtArrBlue)" marker-end="url(#dtArrBlue)"/>
-  <text x="221" y="175" text-anchor="middle" class="mono" font-size="9.5" fill="#38b9da">stdio</text>
+  <line x1="208" y1="196" x2="234" y2="196" stroke="#7f9cff" stroke-opacity="0.8" stroke-width="1.3" marker-start="url(#dtArrInk)" marker-end="url(#dtArrInk)"/>
+  <text x="221" y="186" text-anchor="middle" class="mono" font-size="9.5" fill="#a3b6ff">stdio</text>
 
-  <rect x="238" y="140" width="144" height="90" rx="8" fill="#0b1118" stroke="#1ba6e0" stroke-opacity="0.4" stroke-width="1"/>
-  <text x="310" y="166" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#38b9da">evkh mcp</text>
-  <text x="310" y="186" text-anchor="middle" class="sans" font-size="11" fill="#e5e7eb">9 safe tools</text>
-  <text x="310" y="202" text-anchor="middle" class="sans" font-size="11" fill="#8b92a1">0 shell exec</text>
-  <text x="310" y="218" text-anchor="middle" class="mono" font-size="10" fill="#34c174">~67 MiB RSS</text>
+  <rect x="238" y="152" width="144" height="88" rx="10" fill="#17181b" stroke="#7f9cff" stroke-opacity="0.45" stroke-width="1"/>
+  <text x="310" y="177" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#a3b6ff">evkh mcp</text>
+  <text x="310" y="196" text-anchor="middle" class="sans" font-size="11" fill="#d4d4d5">9 safe tools</text>
+  <text x="310" y="212" text-anchor="middle" class="sans" font-size="11" fill="#a8a8aa">0 shell exec</text>
+  <text x="310" y="228" text-anchor="middle" class="mono" font-size="9.8" fill="#4cc38a">~66 MiB RSS</text>
 
-  <line x1="386" y1="185" x2="412" y2="185" stroke="#666b75" stroke-width="1.2" marker-start="url(#dtArr)" marker-end="url(#dtArr)"/>
+  <line x1="386" y1="196" x2="412" y2="196" stroke="#828385" stroke-width="1.2" marker-start="url(#dtArr)" marker-end="url(#dtArr)"/>
 
-  <rect x="416" y="140" width="144" height="90" rx="8" fill="#090c11" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="488" y="166" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#eef0f3">Workspace</text>
-  <text x="488" y="186" text-anchor="middle" class="sans" font-size="11" fill="#8b92a1">Root-jailed files</text>
-  <text x="488" y="202" text-anchor="middle" class="sans" font-size="11" fill="#8b92a1">SHA-256 blobs</text>
-  <text x="488" y="218" text-anchor="middle" class="mono" font-size="10" fill="#666b75">0o700 / 0o600</text>
+  <rect x="416" y="152" width="144" height="88" rx="10" fill="#17181b" stroke="#25262b" stroke-width="1"/>
+  <text x="488" y="177" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#ededee">Workspace</text>
+  <text x="488" y="196" text-anchor="middle" class="sans" font-size="11" fill="#a8a8aa">Root-jailed files</text>
+  <text x="488" y="212" text-anchor="middle" class="sans" font-size="11" fill="#a8a8aa">SHA-256 blobs</text>
+  <text x="488" y="228" text-anchor="middle" class="mono" font-size="9.8" fill="#828385">0o700 / 0o600</text>
 
-  <text x="60" y="266" class="sans" font-size="11.8" fill="#8b92a1">· Works fully offline — zero telemetry, zero cloud calls</text>
-  <text x="60" y="290" class="sans" font-size="11.8" fill="#8b92a1">· Global <tspan class="mono" fill="#e5e7eb">--scope user</tspan> follows active repo cwd automatically</text>
+  <text x="60" y="274" class="sans" font-size="11.8" fill="#a8a8aa">· Works fully offline — zero telemetry, zero cloud calls</text>
+  <text x="60" y="298" class="sans" font-size="11.8" fill="#a8a8aa">· Global <tspan class="mono" fill="#ededee">--scope user</tspan> follows active repo cwd automatically</text>
 
-  <!-- Right Pane: Optional Remote HTTP Scorer -->
-  <rect x="616" y="64" width="548" height="264" rx="12" fill="#0c0f15" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="640" y="92" class="mono" font-size="10.5" fill="#8b92a1">OPTIONAL · SECOND MACHINE</text>
-  <text x="640" y="116" class="sans" font-size="17" font-weight="600" letter-spacing="-0.02em" fill="#f3f4f6">Local MCP + remote HTTP scorer</text>
+  <!-- Right Lit Panel: Optional Remote HTTP Scorer -->
+  <rect x="616" y="80" width="548" height="248" rx="14" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <line x1="630" y1="80.8" x2="1150" y2="80.8" stroke="#ffffff" stroke-opacity="0.08" stroke-width="0.8"/>
+  <text x="640" y="108" class="mono" font-size="10" letter-spacing="0.12em" fill="#8c8c8e">OPTIONAL · SECOND MACHINE</text>
+  <text x="640" y="132" class="sans" font-size="17" font-weight="600" letter-spacing="-0.02em" fill="#ededee">Local MCP + remote HTTP scorer</text>
 
-  <!-- Remote nodes -->
-  <rect x="640" y="140" width="152" height="90" rx="8" fill="#090c11" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="716" y="166" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#eef0f3">Your laptop</text>
-  <text x="716" y="186" text-anchor="middle" class="mono" font-size="10.8" fill="#e5e7eb">evkh mcp / OMP</text>
-  <text x="716" y="202" text-anchor="middle" class="mono" font-size="10" fill="#666b75">EVKH_SCORER_URL</text>
-  <text x="716" y="218" text-anchor="middle" class="sans" font-size="10.5" fill="#34c174">files stay local</text>
+  <!-- Remote Raised Wells -->
+  <rect x="640" y="152" width="152" height="88" rx="10" fill="#17181b" stroke="#25262b" stroke-width="1"/>
+  <text x="716" y="177" text-anchor="middle" class="sans" font-size="12.5" font-weight="600" fill="#ededee">Your laptop</text>
+  <text x="716" y="196" text-anchor="middle" class="mono" font-size="10.8" fill="#d4d4d5">evkh mcp / OMP</text>
+  <text x="716" y="212" text-anchor="middle" class="mono" font-size="10" fill="#828385">EVKH_SCORER_URL</text>
+  <text x="716" y="228" text-anchor="middle" class="sans" font-size="10.2" fill="#4cc38a">files stay local</text>
 
-  <!-- Tunnel dashed wire -->
-  <line x1="798" y1="185" x2="940" y2="185" stroke="#1ba6e0" stroke-opacity="0.72" stroke-width="1.4" stroke-dasharray="5 4" marker-start="url(#dtArrBlue)" marker-end="url(#dtArrBlue)"/>
-  <text x="869" y="173" text-anchor="middle" class="mono" font-size="10.5" fill="#38b9da">SSH -L 8741</text>
-  <text x="869" y="203" text-anchor="middle" class="sans" font-size="10.5" fill="#666b75">or private Tailscale</text>
+  <line x1="798" y1="196" x2="940" y2="196" stroke="#7f9cff" stroke-opacity="0.8" stroke-width="1.4" stroke-dasharray="5 4" marker-start="url(#dtArrInk)" marker-end="url(#dtArrInk)"/>
+  <text x="869" y="184" text-anchor="middle" class="mono" font-size="10.2" fill="#a3b6ff">SSH -L 8741</text>
+  <text x="869" y="214" text-anchor="middle" class="sans" font-size="10.2" fill="#828385">or private Tailscale</text>
 
-  <rect x="946" y="140" width="194" height="90" rx="8" fill="#090c11" stroke="#ffffff" stroke-opacity="0.12" stroke-width="1"/>
-  <text x="1043" y="166" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#e5e7eb">evkh serve :8741</text>
-  <text x="1043" y="186" text-anchor="middle" class="mono" font-size="10.2" fill="#8b92a1">/v1/score · /v1/spotlight</text>
-  <text x="1043" y="202" text-anchor="middle" class="sans" font-size="10.8" fill="#8b92a1">optional MLX / Python worker</text>
-  <text x="1043" y="218" text-anchor="middle" class="mono" font-size="10" fill="#d69b45">no built-in auth / TLS</text>
+  <rect x="946" y="152" width="194" height="88" rx="10" fill="#17181b" stroke="#25262b" stroke-width="1"/>
+  <text x="1043" y="177" text-anchor="middle" class="mono" font-size="12" font-weight="600" fill="#ededee">evkh serve :8741</text>
+  <text x="1043" y="196" text-anchor="middle" class="mono" font-size="10.2" fill="#a8a8aa">/v1/score · /v1/spotlight</text>
+  <text x="1043" y="212" text-anchor="middle" class="sans" font-size="10.5" fill="#a8a8aa">optional MLX / Python worker</text>
+  <text x="1043" y="228" text-anchor="middle" class="mono" font-size="9.8" fill="#f2b544">no built-in auth / TLS</text>
 
-  <text x="640" y="266" class="sans" font-size="11.8" fill="#8b92a1">· Auto-fallback: offline remote host degrades cleanly to local BM25</text>
-  <text x="640" y="290" class="sans" font-size="11.8" fill="#8b92a1">· Bind loopback or Tailscale IP only — never <tspan class="mono" fill="#f0524f">0.0.0.0</tspan></text>
+  <text x="640" y="274" class="sans" font-size="11.8" fill="#a8a8aa">· Auto-fallback: offline remote host degrades cleanly to local BM25</text>
+  <text x="640" y="298" class="sans" font-size="11.8" fill="#a8a8aa">· Bind loopback or Tailscale IP only — never <tspan class="mono" fill="#ff6b5e">0.0.0.0</tspan></text>
 </svg>

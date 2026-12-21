@@ -78,6 +78,44 @@ export interface FoldOptions {
   expandSynonyms?: boolean;
 }
 
+export type LineKeepReason = 'cut' | 'score' | 'structure' | 'context';
+
+export interface FoldTraceCounts {
+  score: number;
+  structure: number;
+  context: number;
+  cut: number;
+}
+
+export interface FoldTraceDraft {
+  budgetTargetChars: number;
+  budgetUsedChars: number;
+  cutoff: number;
+  counts: FoldTraceCounts;
+  /** 1 char per original line: '0'=cut, '1'=score, '2'=structure, '3'=context */
+  reasons: string;
+  /** Quantized 0..100 integers aligned with original lines (omitted when >25,000 lines) */
+  scores?: number[];
+}
+
+export interface FoldTrace extends FoldTraceDraft {
+  version: 1;
+  snapshotId: string;
+  tool: string;
+  category: AccountingCategory;
+  parser?: string;
+  sourcePath?: string;
+  query?: string;
+  originalChars: number;
+  outputChars: number;
+  estimatedOriginalTokens: number;
+  estimatedOutputTokens: number;
+  originalLines: number;
+  outputLines: number;
+  foldedOutput: string;
+  createdAt: number;
+}
+
 export interface FoldResult {
   folded: boolean;
   output: string;
@@ -98,6 +136,8 @@ export interface FoldResult {
   parser?: string;
   snapshotId?: string;
   header?: string;
+  report?: string;
+  trace?: FoldTraceDraft;
 }
 
 export interface SnapshotMeta {
@@ -181,6 +221,8 @@ export interface AccountingEvent {
   error?: string;
   snapshotId?: string;
   exitCode?: number;
+  sourcePath?: string;
+  cutLines?: number;
 }
 
 export interface RecoveryEvent {
@@ -201,6 +243,33 @@ export interface CategoryStats {
   estimatedOriginalTokens: number;
   estimatedOutputTokens: number;
   estimatedSavedTokens: number;
+}
+
+export interface SavingsTier {
+  name: string;
+  minTokens: number;
+  nextName?: string;
+  nextTokens?: number;
+  progressPct: number;
+}
+
+export interface LifetimeSummary {
+  totalCalls: number;
+  totalFolds: number;
+  workspacesCount: number;
+  sessionsCount: number;
+  netSavedTokens: number;
+  grossSavedTokens: number;
+  recoveredTokens: number;
+  netSavedChars: number;
+  totalLinesCut: number;
+  netReductionPct: number;
+  activeDays: number;
+  firstEventAt?: number;
+  lastEventAt?: number;
+  avgDailyTokens: number;
+  projectedAnnualTokens: number;
+  tier: SavingsTier;
 }
 
 export interface AccountingSummary {

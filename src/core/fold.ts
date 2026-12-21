@@ -1,6 +1,58 @@
 import { buildQueryTerms, estimateTokens, morphMatchScore, rawTokens, splitWords, STOPWORDS } from './tokenizer.ts';
 import { expandSemanticTerms } from './semantic-lite.ts';
-import type { ContentType, FoldMode, FoldOptions, FoldResult, LineRange } from './types.ts';
+import type { ContentType, FoldMode, FoldOptions, FoldResult, FoldTraceCounts, FoldTraceDraft, LineRange } from './types.ts';
+
+const MAX_TRACE_SCORE_LINES = 25_000;
+
+/**
+ * Build a compact per-line FoldTraceDraft from a keep mask (used by deterministic parsers).
+ * Reason digits: '0'=cut, '1'=score, '2'=structure, '3'=context.
+ */
+export function buildTraceDraftFromKeepMask(
+  rawLines: string[],
+  keep: Uint8Array,
+  protectedMask: Uint8Array | undefined,
+  targetChars: number,
+): FoldTraceDraft {
+  const lineCount = rawLines.length;
+  const includeScores = lineCount <= MAX_TRACE_SCORE_LINES;
+  const scores: number[] | undefined = includeScores ? new Array<number>(lineCount) : undefined;
+  const reasonChars = new Array<string>(lineCount);
+  const counts: FoldTraceCounts = { score: 0, structure: 0, context: 0, cut: 0 };
+  let budgetUsedChars = 0;
+
+  for (let i = 0; i < lineCount; i++) {
+    if (!keep[i]) {
+      reasonChars[i] = '0';
+      counts.cut++;
+      if (scores) scores[i] = 0;
+      continue;
+    }
+    budgetUsedChars += rawLines[i].length + 1;
+    if (protectedMask && protectedMask[i]) {
+      reasonChars[i] = '2';
+      counts.structure++;
+      if (scores) scores[i] = 100;
+    } else if (i < 3 || i >= lineCount - 6) {
+      reasonChars[i] = '3';
+      counts.context++;
+      if (scores) scores[i] = 45;
+    } else {
+      reasonChars[i] = '1';
+      counts.score++;
+      if (scores) scores[i] = 100;
+    }
+  }
+
+  return {
+    budgetTargetChars: Math.max(0, Math.round(targetChars)),
+    budgetUsedChars,
+    cutoff: 0,
+    counts,
+    reasons: reasonChars.join(''),
+    ...(scores ? { scores } : {}),
+  };
+}
 
 type ModeSettings = {
   budget: number;
@@ -85,11 +137,27 @@ export function isAlreadyFoldedLine(rawLine: string): boolean {
   return GAP_RE.test(stripLinePrefix(withoutCr.replace(ANSI_RE, '')).trim());
 }
 
+const HEADER_LINE_RE = /^\[(?:evkh|Spotlight):[^\]]+\]$/;
+const SAME_AS_LINE_RE = /^\s*\[same as output line \d+\]\s*$/;
+
 export function isAlreadyFoldedText(text: string): boolean {
   if (!text) return false;
-  if (text.includes('[evkh:') || text.includes('[Spotlight:')) return true;
   const lines = text.split('\n');
-  return lines.some(isAlreadyFoldedLine);
+  // Check only the first non-empty line for an anchored [evkh:...] or [Spotlight:...] header
+  // so source code or docs that merely mention `[evkh:` in a string literal are still foldable.
+  for (const rawLine of lines) {
+    const cleaned = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    const stripped = cleaned.replace(ANSI_RE, '').trim();
+    if (!stripped) continue;
+    if (HEADER_LINE_RE.test(stripped)) return true;
+    break;
+  }
+  for (const rawLine of lines) {
+    const withoutCr = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    const content = stripLinePrefix(withoutCr.replace(ANSI_RE, '')).trim();
+    if (GAP_RE.test(content) || SAME_AS_LINE_RE.test(content)) return true;
+  }
+  return false;
 }
 
 export function stripLinePrefix(s: string): string {
@@ -760,23 +828,29 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
   }
 
   const keep = new Uint8Array(lineCount);
+  const reasons = new Uint8Array(lineCount); // 0=cut, 1=score, 2=structure, 3=context
   let size = 0;
-  function include(index: number): void {
-    if (index < 0 || index >= lineCount || keep[index]) return;
+  function include(index: number, reason: 1 | 2 | 3 = 3, override = false): void {
+    if (index < 0 || index >= lineCount) return;
+    if (keep[index]) {
+      if (override) reasons[index] = reason;
+      return;
+    }
     keep[index] = 1;
+    reasons[index] = reason;
     size += rawLines[index].length + 1;
   }
 
   // Prompt-cache awareness: lock stable prefix lines untouched if requested.
   const stablePrefix = Math.max(0, Math.min(lineCount, Math.floor(options.stablePrefixLines ?? 0)));
-  for (let i = 0; i < stablePrefix; i++) include(i);
+  for (let i = 0; i < stablePrefix; i++) include(i, 3);
 
   const boundaryFraction = settings.boundary * (isFind || isGrep ? 0.7 : 1);
   const boundaryChars = text.length * boundaryFraction;
   const maxBoundaryLines = Math.max(1, Math.floor(lineCount * 0.2));
   let boundarySeen = 0;
   for (let i = 0, count = 0; i < lineCount && count < maxBoundaryLines && boundarySeen < boundaryChars; i++, count++) {
-    include(i);
+    include(i, 3);
     boundarySeen += rawLines[i].length + 1;
   }
   boundarySeen = 0;
@@ -785,11 +859,11 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
     i >= 0 && count < maxBoundaryLines && boundarySeen < boundaryChars;
     i--, count++
   ) {
-    include(i);
+    include(i, 3);
     boundarySeen += rawLines[i].length + 1;
   }
 
-  for (let i = 0; i < lineCount; i++) if (protectedLine[i]) include(i);
+  for (let i = 0; i < lineCount; i++) if (protectedLine[i]) include(i, 2, true);
 
   const requestedBudget =
     typeof options.budget === 'number' && Number.isFinite(options.budget)
@@ -803,10 +877,18 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
 
   const order = Array.from({ length: lineCount }, (_, i) => i);
   order.sort((a, b) => scores[b] - scores[a] || a - b);
+  let maxScore = 0;
+  for (let i = 0; i < lineCount; i++) if (scores[i] > maxScore) maxScore = scores[i];
+
   const templateKept = new Map<string, number>();
-  const addSelected = (index: number): void => {
+  let minKeptNormScore = Infinity;
+  const addSelected = (index: number, reason: 1 | 3): void => {
     if (keep[index]) return;
-    include(index);
+    include(index, reason);
+    if (reason === 1) {
+      const norm = maxScore > 0 ? Math.min(1, Math.max(0, scores[index] / maxScore)) : 0;
+      if (norm < minKeptNormScore) minKeptNormScore = norm;
+    }
     const entry = entries[index];
     if (entry.template && entry.templateCount >= 3 && !strongEvidence[index]) {
       templateKept.set(entry.template, (templateKept.get(entry.template) ?? 0) + 1);
@@ -822,7 +904,7 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
     }
     const start = Math.max(0, index - radius);
     const end = Math.min(lineCount - 1, index + radius);
-    for (let i = start; i <= end; i++) addSelected(i);
+    for (let i = start; i <= end; i++) addSelected(i, i === index ? 1 : 3);
   }
 
   // Keep enclosing scope boundaries for retained code lines so folds never leave dangling scopes.
@@ -834,9 +916,9 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
     if (scope.open + 1 > end) continue;
     const countInside = prefix[end + 1] - prefix[scope.open + 1];
     if (countInside > 0) {
-      include(scope.open);
-      for (let i = scope.open - 1; i >= 0 && /^\s*@\w/.test(entries[i].text); i--) include(i);
-      if (scope.close >= 0) include(scope.close);
+      include(scope.open, 2);
+      for (let i = scope.open - 1; i >= 0 && /^\s*@\w/.test(entries[i].text); i--) include(i, 2);
+      if (scope.close >= 0) include(scope.close, 2);
     }
   }
 
@@ -844,6 +926,31 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
   if (!rendered.omittedLines || rendered.output.length >= text.length * maxOutputRatio) {
     return passthroughResult(text, contentType, 'insufficient_savings', 'unranked_bypass', [], diagnosticsProtected);
   }
+
+  const counts: FoldTraceCounts = { score: 0, structure: 0, context: 0, cut: 0 };
+  const reasonChars = new Array<string>(lineCount);
+  const quantizedScores = lineCount <= MAX_TRACE_SCORE_LINES ? new Array<number>(lineCount) : undefined;
+  for (let i = 0; i < lineCount; i++) {
+    const r = keep[i] ? reasons[i] : 0;
+    reasonChars[i] = String(r);
+    if (r === 1) counts.score++;
+    else if (r === 2) counts.structure++;
+    else if (r === 3) counts.context++;
+    else counts.cut++;
+    if (quantizedScores) {
+      const norm = maxScore > 0 ? Math.min(1, Math.max(0, scores[i] / maxScore)) : 0;
+      quantizedScores[i] = Math.round(norm * 100);
+    }
+  }
+  const cutoff = Number.isFinite(minKeptNormScore) ? Number(minKeptNormScore.toFixed(2)) : 0;
+  const trace: FoldTraceDraft = {
+    budgetTargetChars: Math.round(target),
+    budgetUsedChars: size,
+    cutoff,
+    counts,
+    reasons: reasonChars.join(''),
+    ...(quantizedScores ? { scores: quantizedScores } : {}),
+  };
 
   const warnings: string[] = [];
   const partial = Boolean(options.nonExhaustive || isFind || isGrep);
@@ -867,6 +974,7 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
     warnings,
     contentType,
     category: hasSemanticSignal ? 'scored' : 'lexical',
+    trace,
   };
 }
 

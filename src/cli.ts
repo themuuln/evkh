@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-import { createServer } from 'node:http';
+import { existsSync, openSync, readSync, closeSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { detectHarnesses, type HarnessId } from './adapters/detect.ts';
 import {
+  formatAntigravityPostHookStdout,
+  formatAntigravityPreHookStdout,
   processAntigravityHook,
   processAntigravityPreHook,
   processClaudeCodeHook,
@@ -16,9 +19,31 @@ import { runExternalComparison } from './bench/external.ts';
 import { BENCH_FIXTURES } from './bench/fixtures.ts';
 import { formatSessionEvalMarkdown, runSessionEvaluation } from './bench/session-eval.ts';
 import { formatBenchmarkMarkdown, runBenchmarkSuite } from './bench/suite.ts';
+import { AccountingLedger, loadLifetimeSummary } from './core/accounting.ts';
 import { EvkhEngine } from './core/pipeline.ts';
-import type { FoldMode } from './core/types.ts';
-import { renderDashboardHtml, renderDashboardText } from './dashboard/render.ts';
+import {
+  findCrossedMilestone,
+  formatLiveEventRow,
+  formatSessionStatusLine,
+  resolvePricePerMtok,
+} from './core/report.ts';
+import { resolveWorkspaceRoots } from './core/security.ts';
+import { SnapshotStore } from './core/store.ts';
+import {
+  renderMilestoneBanner,
+  renderRecoveryEvent,
+  renderStatsReceipt,
+  renderWatchBanner,
+  renderWatchEvent,
+  shouldUseColor,
+} from './core/terminal-ui.ts';
+import type { AccountingEvent, FoldMode, RecoveryEvent } from './core/types.ts';
+import {
+  renderDashboardHtml,
+  renderDashboardText,
+  type EmbeddedTracePayload,
+} from './dashboard/render.ts';
+import { createDashboardServer } from './dashboard/server.ts';
 import { serveMcpStdio } from './mcp/server.ts';
 import { createEvkhHttpServer, isLoopbackHost } from './server/http.ts';
 import { EVKH_VERSION } from './version.ts';
@@ -42,10 +67,13 @@ Commands:
   hook <claude-code|antigravity|codex> [--event pre|post] [--hook-mode assist|enforce]
   verify-transcript <claude-code|antigravity> <path>
   detect                   Detect installed harnesses and verified capabilities
-  install <harness>        Install MCP (and opt-in --with-hooks [--hook-mode assist|enforce])
+  install <harness>        Install MCP (and opt-in --with-hooks [--hook-mode assist|enforce] [--with-statusline])
   uninstall <harness>      Remove evkh config cleanly
   doctor                   Run environment and storage diagnostics
-  stats                    Print separated accounting metrics
+  stats                    Print separated accounting metrics + recent folds
+  log                      Print recent per-fold savings reports (--limit N)
+  watch                    Stream live fold & recovery savings from ledger.jsonl (--interval ms)
+  statusline               Print single-line live savings bar (supports Claude Code statusLine JSON stdin)
   bench                    Run 23-fixture benchmark suite (--compare-external optional)
   eval-session             Replay 3 multi-turn workflows (incl. MCP schema overhead)
   dashboard                Render terminal/HTML dashboard or serve locally
@@ -57,6 +85,9 @@ Global options:
   --scorer-url <url>       Optional remote/local HTTP scorer URL (or EVKH_SCORER_URL; falls back to lexical)
   --mode <conservative|balanced|aggressive>
   --format <text|json|markdown|html>
+  --price-per-mtok <usd>   Estimated $/1M tokens for savings display (or EVKH_PRICE_PER_MTOK; 0 disables)
+  --color                  Force ANSI colored terminal output
+  --no-color               Disable ANSI colored terminal output
   --help, -h               Show help
   --version, -v            Show version
 `;
@@ -76,6 +107,33 @@ function parseMode(val: unknown): FoldMode {
 
 function isHarnessId(val: string | undefined): val is HarnessId {
   return val === 'claude-code' || val === 'antigravity' || val === 'codex' || val === 'omp';
+}
+
+function loadWorkspaceLedger(
+  workspace: string,
+  sessionId: string,
+  storeDir?: string,
+  explicitLedgerPath?: string,
+): { ledger: AccountingLedger; path: string } {
+  if (explicitLedgerPath) {
+    return { ledger: new AccountingLedger(explicitLedgerPath), path: explicitLedgerPath };
+  }
+  const root = resolveWorkspaceRoots([workspace])[0];
+  const primaryStore = new SnapshotStore({ storeDir, workspaceRoot: root, sessionId });
+  const primaryPath = join(primaryStore.sessionDir, 'ledger.jsonl');
+  if (existsSync(primaryPath) || sessionId === 'default') {
+    return { ledger: new AccountingLedger(primaryPath), path: primaryPath };
+  }
+  const fallbackStore = new SnapshotStore({ storeDir, workspaceRoot: root, sessionId: 'default' });
+  const fallbackPath = join(fallbackStore.sessionDir, 'ledger.jsonl');
+  if (existsSync(fallbackPath)) {
+    return { ledger: new AccountingLedger(fallbackPath), path: fallbackPath };
+  }
+  return { ledger: new AccountingLedger(primaryPath), path: primaryPath };
+}
+
+function isFoldedCategory(cat: AccountingEvent['category']): boolean {
+  return cat === 'scored' || cat === 'deterministic' || cat === 'lexical' || cat === 'incremental';
 }
 
 async function main(): Promise<void> {
@@ -119,7 +177,9 @@ async function main(): Promise<void> {
       port: { type: 'string' },
       'allow-non-loopback': { type: 'boolean' },
       'with-hooks': { type: 'boolean' },
+      'with-statusline': { type: 'boolean' },
       'hook-mode': { type: 'string' },
+      interval: { type: 'string' },
       event: { type: 'string' },
       'max-depth': { type: 'string' },
       kind: { type: 'string' },
@@ -132,6 +192,9 @@ async function main(): Promise<void> {
       format: { type: 'string' },
       once: { type: 'boolean' },
       'with-bench': { type: 'boolean' },
+      color: { type: 'boolean' },
+      'no-color': { type: 'boolean' },
+      'price-per-mtok': { type: 'string' },
       help: { type: 'boolean', short: 'h' },
       version: { type: 'boolean', short: 'v' },
     },
@@ -359,9 +422,16 @@ async function main(): Promise<void> {
             JSON.stringify(processClaudeCodePreHook(payload, { mode: hookMode, workspaceRoots: [workspace] })) + '\n',
           );
         } else if (target === 'antigravity') {
-          process.stdout.write(
-            JSON.stringify(processAntigravityPreHook(payload, { mode: hookMode, workspaceRoots: [workspace] })) + '\n',
-          );
+          const agyRoots =
+            typeof v.workspace === 'string'
+              ? [workspace]
+              : Array.isArray(payload?.workspacePaths) && payload.workspacePaths.length > 0
+                ? payload.workspacePaths.filter((p: unknown): p is string => typeof p === 'string' && p.trim().length > 0)
+                : typeof payload?.cwd === 'string' && payload.cwd.trim()
+                  ? [payload.cwd.trim()]
+                  : [workspace];
+          const decision = processAntigravityPreHook(payload, { mode: hookMode, workspaceRoots: agyRoots });
+          process.stdout.write(JSON.stringify(formatAntigravityPreHookStdout(decision)) + '\n');
         } else if (target === 'codex') {
           process.stdout.write(JSON.stringify(processCodexHook(payload)) + '\n');
         } else {
@@ -375,7 +445,7 @@ async function main(): Promise<void> {
         process.stdout.write(JSON.stringify(res) + '\n');
       } else if (target === 'antigravity') {
         const res = await processAntigravityHook(payload, engine);
-        process.stdout.write(JSON.stringify(res) + '\n');
+        process.stdout.write(JSON.stringify(formatAntigravityPostHookStdout(res)) + '\n');
       } else if (target === 'codex') {
         process.stdout.write(JSON.stringify(processCodexHook(payload)) + '\n');
       } else {
@@ -444,6 +514,7 @@ async function main(): Promise<void> {
         workspaceRoot: pinnedWorkspace,
         withHooks: Boolean(v['with-hooks']),
         hookMode: v['hook-mode'] === 'enforce' ? 'enforce' : 'assist',
+        withStatusLine: Boolean(v['with-statusline']),
         dryRun: Boolean(v['dry-run']),
       });
       process.stdout.write(JSON.stringify(res, null, 2) + '\n');
@@ -486,8 +557,215 @@ async function main(): Promise<void> {
     case 'stats': {
       const engine = makeEngine(true);
       const stats = engine.getStats();
-      if (format === 'json') process.stdout.write(JSON.stringify(stats, null, 2) + '\n');
-      else process.stdout.write(renderDashboardText(stats) + '\n');
+      const events = engine.ledger.getEvents();
+      const lifetime = loadLifetimeSummary(storeDir);
+      const pricePerMtok =
+        typeof v['price-per-mtok'] === 'string' ? resolvePricePerMtok(Number(v['price-per-mtok'])) : undefined;
+      if (format === 'json') {
+        process.stdout.write(JSON.stringify({ ...stats, lifetime }, null, 2) + '\n');
+      } else {
+        const useColor = shouldUseColor({
+          color: v.color === true ? true : undefined,
+          noColor: Boolean(v['no-color']),
+          isTTY: Boolean(process.stdout.isTTY),
+        });
+        if (useColor) {
+          process.stdout.write(renderStatsReceipt(stats, events, { color: true, pricePerMtok, lifetime }) + '\n');
+        } else {
+          process.stdout.write(renderDashboardText(stats, undefined, events, { pricePerMtok, lifetime }) + '\n');
+        }
+      }
+      return;
+    }
+
+    case 'log': {
+      const explicitLedger = typeof v['ledger-path'] === 'string' ? v['ledger-path'] : undefined;
+      const { ledger, path: ledgerPath } = loadWorkspaceLedger(workspace, sessionId, storeDir, explicitLedger);
+      const limitRaw = typeof v.limit === 'string' ? Number(v.limit) : 20;
+      const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, Math.floor(limitRaw)) : 20;
+      const events = ledger.getEvents().slice(-limit);
+      const summary = ledger.summarize();
+      const lifetime = loadLifetimeSummary(storeDir);
+      const pricePerMtok =
+        typeof v['price-per-mtok'] === 'string' ? resolvePricePerMtok(Number(v['price-per-mtok'])) : undefined;
+      if (format === 'json') {
+        process.stdout.write(JSON.stringify({ ledgerPath, events, summary, lifetime }, null, 2) + '\n');
+        return;
+      }
+      if (events.length === 0) {
+        process.stdout.write(`evkh log — no events recorded yet (${ledgerPath})\n`);
+        return;
+      }
+      const useColor = shouldUseColor({
+        color: v.color === true ? true : undefined,
+        noColor: Boolean(v['no-color']),
+        isTTY: Boolean(process.stdout.isTTY),
+      });
+      for (const ev of events) {
+        if (useColor) {
+          process.stdout.write(renderWatchEvent(ev, summary, { color: true, pricePerMtok, lifetime }) + '\n');
+        } else {
+          process.stdout.write(formatLiveEventRow(ev) + '\n');
+        }
+      }
+      process.stdout.write(
+        `${formatSessionStatusLine(
+          summary,
+          [...events].reverse().find(e => isFoldedCategory(e.category)),
+          undefined,
+          { color: useColor, pricePerMtok, lifetime },
+        )}\n`,
+      );
+      return;
+    }
+
+    case 'statusline': {
+      let wsDir = workspace;
+      let sessId = sessionId;
+      let ctxPct: number | undefined;
+      const pricePerMtok =
+        typeof v['price-per-mtok'] === 'string' ? resolvePricePerMtok(Number(v['price-per-mtok'])) : undefined;
+      if (!(process.stdin as { isTTY?: boolean }).isTTY) {
+        try {
+          const raw = await readStdin();
+          if (raw.trim()) {
+            const payload = JSON.parse(raw) as {
+              workspace?: { current_dir?: string; project_dir?: string };
+              session_id?: string;
+              context_window?: { used_percentage?: number };
+            };
+            if (typeof v.workspace !== 'string') {
+              const fromPayload = payload.workspace?.current_dir ?? payload.workspace?.project_dir;
+              if (typeof fromPayload === 'string' && fromPayload.trim()) wsDir = fromPayload.trim();
+            }
+            if (typeof v.session !== 'string' && typeof payload.session_id === 'string' && payload.session_id.trim()) {
+              sessId = payload.session_id.trim();
+            }
+            if (typeof payload.context_window?.used_percentage === 'number') {
+              ctxPct = payload.context_window.used_percentage;
+            }
+          }
+        } catch {
+          // Ignore malformed stdin JSON; fall back to CLI flags/defaults.
+        }
+      }
+      const explicitLedger = typeof v['ledger-path'] === 'string' ? v['ledger-path'] : undefined;
+      const { ledger } = loadWorkspaceLedger(wsDir, sessId, storeDir, explicitLedger);
+      const summary = ledger.summarize();
+      const events = ledger.getEvents();
+      const lastFold = [...events].reverse().find(e => isFoldedCategory(e.category));
+      const lifetime = loadLifetimeSummary(storeDir);
+      const useColor = shouldUseColor({
+        color: v.color === true ? true : undefined,
+        noColor: Boolean(v['no-color']),
+        isTTY: Boolean(process.stdout.isTTY),
+      });
+      process.stdout.write(
+        formatSessionStatusLine(summary, lastFold, ctxPct, { color: useColor, pricePerMtok, lifetime }) + '\n',
+      );
+      return;
+    }
+
+    case 'watch': {
+      const explicitLedger = typeof v['ledger-path'] === 'string' ? v['ledger-path'] : undefined;
+      const { ledger: initialLedger, path: ledgerPath } = loadWorkspaceLedger(workspace, sessionId, storeDir, explicitLedger);
+      // Use an in-memory ledger copy so watch never writes back to ledger.jsonl!
+      const liveLedger = new AccountingLedger();
+      for (const ev of initialLedger.getEvents()) liveLedger.record(ev);
+      const intervalRaw = typeof v.interval === 'string' ? Number(v.interval) : 500;
+      const intervalMs = Number.isFinite(intervalRaw) && intervalRaw >= 100 ? Math.floor(intervalRaw) : 500;
+      const pricePerMtok =
+        typeof v['price-per-mtok'] === 'string' ? resolvePricePerMtok(Number(v['price-per-mtok'])) : undefined;
+      const useColor = shouldUseColor({
+        color: v.color === true ? true : undefined,
+        noColor: Boolean(v['no-color']),
+        isTTY: Boolean(process.stdout.isTTY),
+      });
+
+      const initialSummary = liveLedger.summarize();
+      const initialLifetime = loadLifetimeSummary(storeDir);
+      let prevNetTok = Math.max(0, initialSummary.actual.estimatedNetSavedTokens);
+      process.stdout.write(
+        renderWatchBanner(ledgerPath, initialSummary, { color: useColor, pricePerMtok, lifetime: initialLifetime }) + '\n',
+      );
+      const existing = liveLedger.getEvents().slice(-5);
+      for (const ev of existing) {
+        process.stdout.write(
+          renderWatchEvent(ev, initialSummary, { color: useColor, pricePerMtok, lifetime: initialLifetime }) + '\n',
+        );
+      }
+
+      let offset = 0;
+      let remainder = '';
+      try {
+        if (existsSync(ledgerPath)) offset = statSync(ledgerPath).size;
+      } catch {
+        offset = 0;
+      }
+
+      const timer = setInterval(() => {
+        try {
+          if (!existsSync(ledgerPath)) return;
+          const size = statSync(ledgerPath).size;
+          if (size < offset) {
+            offset = 0;
+            remainder = '';
+          }
+          if (size === offset) return;
+          const delta = size - offset;
+          const fd = openSync(ledgerPath, 'r');
+          const buf = Buffer.alloc(delta);
+          try {
+            readSync(fd, buf, 0, delta, offset);
+          } finally {
+            closeSync(fd);
+          }
+          offset = size;
+          const chunk = remainder + buf.toString('utf8');
+          const lines = chunk.split('\n');
+          remainder = lines.pop() ?? '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const parsed = JSON.parse(line) as
+                | { kind: 'call'; event: AccountingEvent }
+                | { kind: 'recovery'; event: RecoveryEvent };
+              if (parsed.kind === 'call' && parsed.event) {
+                liveLedger.record(parsed.event);
+                const nextSummary = liveLedger.summarize();
+                process.stdout.write(
+                  renderWatchEvent(parsed.event, nextSummary, { color: useColor, pricePerMtok }) + '\n',
+                );
+                const nextNetTok = Math.max(0, nextSummary.actual.estimatedNetSavedTokens);
+                const milestone = findCrossedMilestone(prevNetTok, nextNetTok);
+                if (milestone) {
+                  process.stdout.write(
+                    renderMilestoneBanner(milestone, nextNetTok, { color: useColor, pricePerMtok }) + '\n',
+                  );
+                }
+                prevNetTok = nextNetTok;
+              } else if (parsed.kind === 'recovery' && parsed.event) {
+                liveLedger.recordRecovery(parsed.event);
+                prevNetTok = Math.max(0, liveLedger.summarize().actual.estimatedNetSavedTokens);
+                process.stdout.write(renderRecoveryEvent(parsed.event, { color: useColor }) + '\n');
+              }
+            } catch {
+              // Skip partial/malformed line.
+            }
+          }
+        } catch {
+          // Non-fatal poll error.
+        }
+      }, intervalMs);
+
+      await new Promise<void>(resolve => {
+        const stop = () => {
+          clearInterval(timer);
+          resolve();
+        };
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
+      });
       return;
     }
 
@@ -525,11 +803,44 @@ async function main(): Promise<void> {
     case 'dashboard': {
       const engine = makeEngine(true);
       const stats = engine.getStats();
+      const events = engine.ledger.getEvents();
+      const lifetime = loadLifetimeSummary(storeDir);
       const bench = v['with-bench'] ? await runBenchmarkSuite() : undefined;
+      const pricePerMtok =
+        typeof v['price-per-mtok'] === 'string' ? resolvePricePerMtok(Number(v['price-per-mtok'])) : undefined;
       if (v.once || !v.port) {
-        if (format === 'json') process.stdout.write(JSON.stringify({ stats, bench }, null, 2) + '\n');
-        else if (format === 'html') process.stdout.write(renderDashboardHtml(stats, bench));
-        else process.stdout.write(renderDashboardText(stats, bench) + '\n');
+        if (format === 'json') {
+          process.stdout.write(JSON.stringify({ stats, lifetime, bench, events }, null, 2) + '\n');
+        } else if (format === 'html') {
+          // Embed up to 10 recent snapshot traces (capped ~200 KiB total) so static exports are inspectable.
+          const embeddedTraces: Record<string, EmbeddedTracePayload> = {};
+          let embeddedBytes = 0;
+          const seen = new Set<string>();
+          for (const ev of [...events].reverse()) {
+            if (seen.size >= 10 || embeddedBytes >= 200_000) break;
+            if (!ev.snapshotId || seen.has(ev.snapshotId)) continue;
+            seen.add(ev.snapshotId);
+            const trace = engine.store.readTrace(ev.snapshotId);
+            const raw = trace ? engine.store.readRawText(ev.snapshotId) : undefined;
+            if (!trace || !raw) continue;
+            const estBytes = raw.text.length + trace.foldedOutput.length;
+            if (embeddedBytes + estBytes > 200_000) continue;
+            const allLines = raw.text ? raw.text.split('\n') : [];
+            const maxLines = 1500;
+            const truncatedLines = allLines.length > maxLines ? allLines.length - maxLines : 0;
+            embeddedTraces[ev.snapshotId] = {
+              lines: truncatedLines > 0 ? allLines.slice(0, maxLines) : allLines,
+              trace,
+              ...(truncatedLines > 0 ? { truncatedLines } : {}),
+            };
+            embeddedBytes += estBytes;
+          }
+          process.stdout.write(
+            renderDashboardHtml(stats, bench, events, { live: false, pricePerMtok, embeddedTraces, lifetime }),
+          );
+        } else {
+          process.stdout.write(renderDashboardText(stats, bench, events, { pricePerMtok, lifetime }) + '\n');
+        }
         return;
       }
       const host = typeof v.host === 'string' ? v.host : '127.0.0.1';
@@ -537,13 +848,25 @@ async function main(): Promise<void> {
         throw new Error(`Refusing to bind dashboard server to non-loopback host "${host}".`);
       }
       const port = Number(v.port);
-      const html = renderDashboardHtml(stats, bench);
-      const server = createServer((_req, res) => {
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-        res.end(html);
+      const { server, close } = createDashboardServer({
+        host,
+        workspaceRoot: resolveWorkspaceRoots([workspace])[0],
+        sessionId,
+        storeDir,
+        ledgerPath: typeof v['ledger-path'] === 'string' ? v['ledger-path'] : undefined,
+        bench,
+        pricePerMtok,
       });
       server.listen(port, host, () => {
         process.stderr.write(`evkh dashboard listening on http://${host}:${port}\n`);
+      });
+      await new Promise<void>(resolve => {
+        const stop = () => {
+          close();
+          resolve();
+        };
+        process.once('SIGINT', stop);
+        process.once('SIGTERM', stop);
       });
       return;
     }

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expandSemanticTerms } from './semantic-lite.ts';
-import { buildQueryTerms, morphPrefix, splitWords } from './tokenizer.ts';
+import { buildQueryTerms, cyrillicConsonantKey, mongolianStem, morphPrefix, splitWords } from './tokenizer.ts';
 import type { SnapshotMeta } from './types.ts';
 
 interface IndexDocMeta {
@@ -32,6 +32,16 @@ const DEFAULT_SHARD_THRESHOLD = 16;
 const DEFAULT_MAX_TERMS_PER_DOC = 4096;
 const DEFAULT_MAX_LINES_PER_TERM_PER_DOC = 512;
 const HEX_NOISE_RE = /^[0-9a-f]{12,}$/;
+
+function toNullProtoMap(raw?: PostingsMap): PostingsMap {
+  const out = Object.create(null) as PostingsMap;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const key of Object.keys(raw)) {
+      if (Array.isArray(raw[key])) out[key] = raw[key];
+    }
+  }
+  return out;
+}
 
 function fnv1aHash(str: string): number {
   let h = 0x811c9dc5;
@@ -65,7 +75,7 @@ export class ArtifactIndex {
 
   private manifest: PersistedManifestV2;
   private loaded = false;
-  private inlinePostings: PostingsMap = {};
+  private inlinePostings: PostingsMap = toNullProtoMap();
   private shardCache = new Map<number, PostingsMap>();
   private dirtyShards = new Set<number>();
   private shardsVerified = false;
@@ -84,7 +94,7 @@ export class ArtifactIndex {
       sharded: false,
       shardCount: this.shardCount,
       docs: {},
-      postings: {},
+      postings: toNullProtoMap(),
     };
   }
 
@@ -115,9 +125,9 @@ export class ArtifactIndex {
         sharded: false,
         shardCount: this.shardCount,
         docs: {},
-        postings: {},
+        postings: toNullProtoMap(),
       };
-      this.inlinePostings = {};
+      this.inlinePostings = toNullProtoMap();
       return;
     }
 
@@ -130,14 +140,15 @@ export class ArtifactIndex {
         parsed.docs &&
         typeof parsed.docs === 'object'
       ) {
+        const inline = parsed.sharded ? toNullProtoMap() : toNullProtoMap(parsed.postings);
         this.manifest = {
           version: 2,
           sharded: parsed.sharded,
           shardCount: parsed.shardCount === this.shardCount ? parsed.shardCount : this.shardCount,
           docs: parsed.docs,
-          postings: parsed.sharded ? undefined : (parsed.postings ?? {}),
+          postings: parsed.sharded ? undefined : inline,
         };
-        this.inlinePostings = parsed.sharded ? {} : (parsed.postings ?? {});
+        this.inlinePostings = inline;
         if (!parsed.sharded) this.shardsVerified = true;
         return;
       }
@@ -151,9 +162,9 @@ export class ArtifactIndex {
       sharded: false,
       shardCount: this.shardCount,
       docs: {},
-      postings: {},
+      postings: toNullProtoMap(),
     };
-    this.inlinePostings = {};
+    this.inlinePostings = toNullProtoMap();
   }
 
   private loadShard(bucket: number): PostingsMap {
@@ -161,21 +172,22 @@ export class ArtifactIndex {
     if (cached) return cached;
     const p = this.shardPath(bucket);
     if (!existsSync(p)) {
-      const empty: PostingsMap = {};
+      const empty = toNullProtoMap();
       this.shardCache.set(bucket, empty);
       return empty;
     }
     try {
       const parsed = JSON.parse(readFileSync(p, 'utf8')) as PostingsMap;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        this.shardCache.set(bucket, parsed);
-        return parsed;
+        const safe = toNullProtoMap(parsed);
+        this.shardCache.set(bucket, safe);
+        return safe;
       }
     } catch {
       // Corrupt shard detected.
     }
     this.corrupt = true;
-    const empty: PostingsMap = {};
+    const empty = toNullProtoMap();
     this.shardCache.set(bucket, empty);
     return empty;
   }
@@ -240,13 +252,13 @@ export class ArtifactIndex {
       const b = this.bucketFor(term);
       let shard = this.shardCache.get(b);
       if (!shard) {
-        shard = {};
+        shard = toNullProtoMap();
         this.shardCache.set(b, shard);
       }
       shard[term] = entries;
       this.dirtyShards.add(b);
     }
-    this.inlinePostings = {};
+    this.inlinePostings = toNullProtoMap();
     this.shardsVerified = true;
   }
 
@@ -263,6 +275,10 @@ export class ArtifactIndex {
           if (stem && stem.length >= 4 && stem !== tok) seen.add(`~${stem}`);
           if (tok.length >= 5) seen.add(`~${tok.slice(0, 5)}`);
           if (tok.length >= 4 && tok.length <= 9) seen.add(`~${tok.slice(0, 4)}`);
+          const mnStem = mongolianStem(tok);
+          if (mnStem && mnStem.length >= 3 && mnStem !== tok) seen.add(`~${mnStem}`);
+          const cKey = cyrillicConsonantKey(tok);
+          if (cKey.length >= 3) seen.add(`~c:${cKey}`);
         }
       }
       for (const term of seen) {
@@ -338,7 +354,7 @@ export class ArtifactIndex {
       if (this.manifest.sharded) {
         const b = this.bucketFor(term);
         const shard = this.loadShard(b);
-        let arr = shard[term];
+        let arr = Object.hasOwn(shard, term) && Array.isArray(shard[term]) ? shard[term] : undefined;
         if (!arr) {
           arr = [];
           shard[term] = arr;
@@ -346,7 +362,10 @@ export class ArtifactIndex {
         arr.push([snapshotId, lineIndices]);
         this.dirtyShards.add(b);
       } else {
-        let arr = this.inlinePostings[term];
+        let arr =
+          Object.hasOwn(this.inlinePostings, term) && Array.isArray(this.inlinePostings[term])
+            ? this.inlinePostings[term]
+            : undefined;
         if (!arr) {
           arr = [];
           this.inlinePostings[term] = arr;
@@ -374,7 +393,7 @@ export class ArtifactIndex {
     this.loaded = true;
     this.corrupt = false;
     this.shardsVerified = true;
-    this.inlinePostings = {};
+    this.inlinePostings = toNullProtoMap();
     this.shardCache.clear();
     this.dirtyShards.clear();
     this.manifest = {
@@ -382,7 +401,7 @@ export class ArtifactIndex {
       sharded: false,
       shardCount: this.shardCount,
       docs: {},
-      postings: {},
+      postings: toNullProtoMap(),
     };
     try {
       if (existsSync(this.indexDir)) rmSync(this.indexDir, { recursive: true, force: true });
@@ -444,10 +463,10 @@ export class ArtifactIndex {
   }
 
   private lookupPostingsKey(key: string): Array<[string, number[]]> | undefined {
-    if (!this.manifest.sharded) return this.inlinePostings[key];
-    const b = this.bucketFor(key);
-    const shard = this.loadShard(b);
-    return shard[key];
+    const map = this.manifest.sharded ? this.loadShard(this.bucketFor(key)) : this.inlinePostings;
+    if (!Object.hasOwn(map, key)) return undefined;
+    const val = map[key];
+    return Array.isArray(val) ? val : undefined;
   }
 
   private addTermsToCandidates(terms: Iterable<string>, candidates: Map<string, Set<number>>): void {
@@ -472,6 +491,10 @@ export class ArtifactIndex {
         if (stem && stem.length >= 4) addKey(`~${stem}`);
         if (term.length >= 5) addKey(`~${term.slice(0, 5)}`);
         if (term.length >= 4 && term.length <= 9) addKey(`~${term.slice(0, 4)}`);
+        const mnStem = mongolianStem(term);
+        if (mnStem && mnStem.length >= 3) addKey(`~${mnStem}`);
+        const cKey = cyrillicConsonantKey(term);
+        if (cKey.length >= 3) addKey(`~c:${cKey}`);
       }
     }
   }

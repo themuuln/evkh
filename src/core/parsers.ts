@@ -3,6 +3,7 @@ import {
   ANSI_RE,
   EXIT_OR_TRUNCATION_RE,
   buildProtectedMask,
+  buildTraceDraftFromKeepMask,
   isAlreadyFoldedText,
   renderFromKeepMask,
   stripLinePrefix,
@@ -37,6 +38,7 @@ function finalizeKeepMask(
   diagnosticsProtected: number,
   options: FoldOptions,
   extraWarnings: string[] = [],
+  protectedMask?: Uint8Array,
 ): FoldResult | undefined {
   const stablePrefix = Math.max(0, Math.min(rawLines.length, Math.floor(options.stablePrefixLines ?? 0)));
   for (let i = 0; i < stablePrefix; i++) keep[i] = 1;
@@ -50,6 +52,12 @@ function finalizeKeepMask(
   if (!rendered.omittedLines || rendered.output.length >= text.length * maxRatio) {
     return undefined;
   }
+  const trace = buildTraceDraftFromKeepMask(
+    rawLines,
+    keep,
+    protectedMask,
+    Math.round(text.length * maxRatio),
+  );
   const warnings = extraWarnings.slice();
   const partial = Boolean(options.nonExhaustive);
   if (partial) warnings.push('Filtered view is not exhaustive; expand omitted ranges for full detail.');
@@ -70,6 +78,7 @@ function finalizeKeepMask(
     contentType,
     category: 'deterministic',
     parser: parserName,
+    trace,
   };
 }
 
@@ -106,7 +115,7 @@ function parseTestOutput(text: string, rawLines: string[], options: FoldOptions)
   }
 
   // Never keep standalone passing test lines unless queried.
-  return finalizeKeepMask(text, rawLines, keep, 'test', 'deterministic:test', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'test', 'deterministic:test', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseBuildOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -144,7 +153,7 @@ function parseBuildOutput(text: string, rawLines: string[], options: FoldOptions
     }
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'build', 'deterministic:build', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'build', 'deterministic:build', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseLogOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -199,7 +208,7 @@ function parseLogOutput(text: string, rawLines: string[], options: FoldOptions):
     }
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'log', 'deterministic:log', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'log', 'deterministic:log', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseDiffOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -229,7 +238,7 @@ function parseDiffOutput(text: string, rawLines: string[], options: FoldOptions)
       }
     }
   }
-  return finalizeKeepMask(text, rawLines, keep, 'diff', 'deterministic:diff', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'diff', 'deterministic:diff', diagnosticsProtected, options, [], protectedMask);
 }
 
 function summarizeJsonValue(value: unknown, queryTerms: Set<string>, depth = 0, maxDepth = 3): unknown {
@@ -319,8 +328,8 @@ function parseJsonOutput(text: string, rawLines: string[], options: FoldOptions)
           outputLines: summarized.split('\n').length,
           estimatedOriginalTokens: estimateTokens(text),
           estimatedOutputTokens: estimateTokens(summarized),
-          keptRanges: [{ start: 1, end: rawLines.length }],
-          omittedRanges: [],
+          keptRanges: [],
+          omittedRanges: [{ start: 1, end: rawLines.length }],
           diagnosticsProtected: 0,
           partial: true,
           warnings: [
@@ -365,7 +374,7 @@ function parseJsonOutput(text: string, rawLines: string[], options: FoldOptions)
     }
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'json', 'deterministic:json', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'json', 'deterministic:json', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseMarkdownOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -397,6 +406,8 @@ function parseMarkdownOutput(text: string, rawLines: string[], options: FoldOpti
     'deterministic:markdown',
     diagnosticsProtected,
     options,
+    [],
+    protectedMask,
   );
 }
 
@@ -462,7 +473,7 @@ function parseGitOutput(text: string, rawLines: string[], options: FoldOptions):
     }
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'git', 'deterministic:git', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'git', 'deterministic:git', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parsePkgOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -490,7 +501,7 @@ function parsePkgOutput(text: string, rawLines: string[], options: FoldOptions):
     if (noiseRe.test(line)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'pkg', 'deterministic:pkg', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'pkg', 'deterministic:pkg', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseDockerOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -519,7 +530,7 @@ function parseDockerOutput(text: string, rawLines: string[], options: FoldOption
     if (noiseRe.test(line)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'docker', 'deterministic:docker', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'docker', 'deterministic:docker', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseK8sOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -552,7 +563,7 @@ function parseK8sOutput(text: string, rawLines: string[], options: FoldOptions):
     if (healthyRe.test(line)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'k8s', 'deterministic:k8s', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'k8s', 'deterministic:k8s', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseTerraformOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -580,7 +591,7 @@ function parseTerraformOutput(text: string, rawLines: string[], options: FoldOpt
     if (noiseRe.test(trimmed)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'terraform', 'deterministic:terraform', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'terraform', 'deterministic:terraform', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseGhOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -608,7 +619,7 @@ function parseGhOutput(text: string, rawLines: string[], options: FoldOptions): 
     if (noiseRe.test(trimmed)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'gh', 'deterministic:gh', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'gh', 'deterministic:gh', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseSqlOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -635,7 +646,7 @@ function parseSqlOutput(text: string, rawLines: string[], options: FoldOptions):
     }
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'sql', 'deterministic:sql', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'sql', 'deterministic:sql', diagnosticsProtected, options, [], protectedMask);
 }
 
 function parseCloudOutput(text: string, rawLines: string[], options: FoldOptions): FoldResult | undefined {
@@ -662,7 +673,7 @@ function parseCloudOutput(text: string, rawLines: string[], options: FoldOptions
     if (noiseRe.test(line)) continue;
   }
 
-  return finalizeKeepMask(text, rawLines, keep, 'cloud', 'deterministic:cloud', diagnosticsProtected, options);
+  return finalizeKeepMask(text, rawLines, keep, 'cloud', 'deterministic:cloud', diagnosticsProtected, options, [], protectedMask);
 }
 
 /**

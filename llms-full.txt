@@ -8,7 +8,7 @@
 2. **Zero bundled model weights or datasets** — MIT clean. Optional neural rerankers live strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
 3. **Zero shell execution over MCP** — `evkh mcp` exposes only 9 file/symbol/text/store tools.
 4. **1-based exact recovery invariant** — every omission marker `[omitted output lines start-end]` maps 1-to-1 to original lines in an immutable SHA-256-verified blob (`0o700`/`0o600`). Calling `evkh_expand(snapshot_id, start, end)` recovers verbatim text or explicitly reports `not_found`, `expired`, `forbidden`, `corrupted`, `invalid_range`, or `stale_rejected`.
-5. **Security defaults** — canonical `realpath` workspace root jail (blocks `..`, leaf symlinks, and parent-dir symlinks escaping roots), secret path & content non-caching, binary/size guards (default 5 MiB), and loopback-only HTTP default (`127.0.0.1:8741`).
+5. **Security defaults** — canonical `realpath` workspace root jail (blocks `..`, leaf symlinks, and parent-dir symlinks escaping roots), ReDoS-guarded regex compilation, secret path & full-text content scanning (up to 5 MiB, incl. DB URLs/JWTs/API keys), binary/size guards (default 5 MiB), exclusive `index.lock` concurrent-write guard, loopback-only HTTP default (`127.0.0.1:8741`), cross-origin `403`, and semaphore limits on `/v1/score`, `/v1/spotlight`, and `/v1/fold`.
 6. **4-step pipeline**:
    - Step 1: Bypass short inputs, already-folded outputs (`[evkh:` and legacy `[Spotlight:`), full requests, and non-bash errors; return unchanged marker or LCS unified diff on reread.
    - Step 2: Route 18 content types with 14 zero-inference deterministic parsers (`test`, `build`, `git`, `pkg`, `docker`, `k8s`, `terraform`, `gh`, `sql`, `cloud`, `log`, `diff`, `json` pretty + minified, `markdown`).
@@ -21,8 +21,8 @@ Always run `detect` -> `install --dry-run` -> user confirmation -> `install` -> 
 
 | Harness | Command | Config path (user / project) | MCP stdio | Hooks (`PreToolUse` / `PostToolUse`) |
 | --- | --- | --- | --- | --- |
-| Claude Code | `evkh install claude-code [--with-hooks] [--hook-mode assist\|enforce]` | `~/.claude.json` / `.mcp.json` | Yes | Opt-in (`updatedToolOutput`) |
-| Google Antigravity | `evkh install antigravity [--with-hooks] [--hook-mode assist\|enforce]` | `~/.gemini/antigravity-cli/mcp_config.json` | Yes | Opt-in (`overwriteResult`, App >= 2.38.0 / CLI >= 1.5.21) |
+| Claude Code | `evkh install claude-code [--with-hooks] [--hook-mode assist\|enforce] [--with-statusline]` | MCP: `~/.claude.json` / `.mcp.json`; Hooks/statusLine: `~/.claude/settings.json` / `.claude/settings.json` | Yes | Opt-in (`updatedToolOutput` + `systemMessage` + live `statusLine`) |
+| Google Antigravity | `evkh install antigravity [--with-hooks] [--hook-mode assist\|enforce]` | `~/.gemini/config/mcp_config.json` | Yes | Opt-in (`overwriteResult`, App >= 2.38.0 / CLI >= 1.5.21) |
 | OpenAI Codex | `evkh install codex` | `~/.codex/config.toml` | Yes | **No** (parser rejects `updatedMCPToolOutput`) |
 | Oh My Pi (OMP) | `evkh install omp` + `evkh serve` | `~/.omp/agent/config.yml` | Optional | Loopback HTTP (`http://127.0.0.1:8741/v1/spotlight`) + optional `OMP_SPOTLIGHT=1` |
 
@@ -31,7 +31,7 @@ Always run `detect` -> `install --dry-run` -> user confirmation -> `install` -> 
 
 ## 3. Local vs. Remote Host
 
-- Keep **`evkh mcp`**, hooks, and snapshot storage **local** on the machine holding your repository (direct file access, zero open ports, ~67 MiB RSS).
+- Keep **`evkh mcp`**, hooks, and snapshot storage **local** on the machine holding your repository (direct file access, zero open ports).
 - Use a second machine only for optional HTTP scoring/folding (`evkh serve`) — e.g. OMP clients or a stronger desktop hosting a neural reranker.
 - **Recommended SSH tunnel (no exposed port):**
   - Remote host: `evkh serve --host 127.0.0.1 --port 8741`
@@ -59,10 +59,13 @@ Global options: `--workspace <dir>`, `--session <id>`, `--store-dir <dir>`, `--s
 - `evkh hook <claude-code|antigravity|codex> [--event pre|post] [--hook-mode assist|enforce]` — stdin/stdout hook adapter.
 - `evkh verify-transcript <claude-code|antigravity> <path>` — replay JSONL transcripts (incl. native Antigravity CLI `transcript.jsonl`) to check schema errors, adoption, and savings.
 - `evkh detect [--target-dir <home>]` — detect installed harnesses and verified capabilities.
-- `evkh install <claude-code|antigravity|codex|omp> [--dry-run] [--with-hooks] [--hook-mode assist|enforce] [--scope user|project] [--target-dir <dir>]` — install MCP (and opt-in hooks).
-- `evkh uninstall <claude-code|antigravity|codex|omp> [--dry-run] [--scope user|project] [--target-dir <dir>]` — remove managed entries cleanly.
+- `evkh install <claude-code|antigravity|codex|omp> [--dry-run] [--with-hooks] [--hook-mode assist|enforce] [--with-statusline] [--scope user|project] [--target-dir <dir>]` — install MCP (and opt-in hooks / Claude Code live `statusLine`).
+- `evkh uninstall <claude-code|antigravity|codex|omp> [--dry-run] [--scope user|project] [--target-dir <dir>]` — remove managed entries cleanly (leaves custom user `statusLine` untouched).
 - `evkh doctor` — check Node version, store writability, CLI bundle, and loopback default.
-- `evkh stats` — print separated accounting metrics.
+- `evkh stats` — print separated accounting metrics and recent per-fold savings.
+- `evkh log [--limit N] [--format text|json]` — print recent per-fold savings reports.
+- `evkh watch [--interval ms]` — stream live fold and `evkh_expand` recovery savings from `ledger.jsonl`.
+- `evkh statusline` — print single-line live savings bar (supports Claude Code `statusLine` JSON on stdin).
 - `evkh bench [--compare-external]` — run 23-fixture benchmark suite and 7 release gates (optional external binary probe).
 - `evkh eval-session` — replay 3 multi-turn workflows charging MCP tool-schema overhead honestly on turn 1.
 - `evkh dashboard [--once] [--with-bench] [--host 127.0.0.1] [--port <p>]` — text/JSON/HTML dashboard.

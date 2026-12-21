@@ -19,7 +19,35 @@ export {
 export { SnapshotStore, sha256Hex } from './core/store.ts';
 export { computeUnifiedDiff, tryIncrementalRead } from './core/incremental.ts';
 export { searchArtifacts } from './core/artifacts.ts';
-export { AccountingLedger } from './core/accounting.ts';
+export { AccountingLedger, loadLifetimeSummary } from './core/accounting.ts';
+export {
+  DEFAULT_PRICE_PER_MTOK,
+  SAVINGS_TIERS,
+  MILESTONE_TOKENS,
+  formatCompactCount,
+  formatExactNumber,
+  formatPagesSkipped,
+  resolveSavingsTier,
+  estimateCompoundedImpact,
+  formatTrophyCardText,
+  resolvePricePerMtok,
+  formatEstUsd,
+  formatSavingsBar,
+  formatContextWindowsSaved,
+  findCrossedMilestone,
+  countOmittedLines,
+  formatFoldReport,
+  formatSessionStatusLine,
+  formatLiveEventRow,
+} from './core/report.ts';
+export {
+  shouldUseColor,
+  renderWatchBanner,
+  renderWatchEvent,
+  renderRecoveryEvent,
+  renderMilestoneBanner,
+  renderStatsReceipt,
+} from './core/terminal-ui.ts';
 export { EvkhEngine, SpotlightEngine } from './core/pipeline.ts';
 export { EvkhMcpServer, SpotlightMcpServer, MCP_TOOLS, serveMcpStdio } from './mcp/server.ts';
 export {
@@ -48,3 +76,4 @@ export { BENCH_FIXTURES } from './bench/fixtures.ts';
 export { runBenchmarkSuite, formatBenchmarkMarkdown } from './bench/suite.ts';
 export { runSessionEvaluation, formatSessionEvalMarkdown } from './bench/session-eval.ts';
 export { renderDashboardText, renderDashboardHtml } from './dashboard/render.ts';
+export { createDashboardHandler, createDashboardServer } from './dashboard/server.ts';

@@ -1,5 +1,17 @@
 const CJK_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const CJK_RUN_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+const CYRILLIC_RE = /\p{Script=Cyrillic}/u;
+const MN_VOWEL_ELISION_RE = /[аэиоуөүяеёюыьъ]/gu;
+
+const MN_SUFFIXES: readonly string[] = [
+  'чууд', 'чүүд', 'нууд', 'нүүд', 'ууд', 'үүд',
+  'ийн', 'ын', 'ний', 'ны', 'ийг', 'ыг',
+  'аас', 'ээс', 'оос', 'өөс',
+  'аар', 'ээр', 'оор', 'өөр',
+  'тай', 'тэй', 'той',
+  'аа', 'ээ', 'оо', 'өө',
+  'д', 'т', 'г', 'н',
+];
 
 export const STOPWORDS = new Set([
   'a', 'an', 'and', 'any', 'are', 'as', 'at', 'be', 'been', 'but', 'by', 'can', 'could', 'did', 'do',
@@ -8,6 +20,10 @@ export const STOPWORDS = new Set([
   'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this', 'those', 'to', 'too', 'us', 'use',
   'was', 'we', 'were', 'what', 'when', 'where', 'which', 'who', 'why', 'will', 'with', 'would', 'you',
   'your',
+  // Common Mongolian Cyrillic function words
+  'нь', 'ба', 'бөгөөд', 'бол', 'болсон', 'болно', 'гэж', 'гэх', 'байна', 'байгаа', 'байсан', 'байх',
+  'юм', 'дээр', 'дотор', 'үед', 'тул', 'мөн', 'энэ', 'тэр', 'эдгээр', 'тэдгээр', 'зэрэг', 'бүх',
+  'маш', 'одоо', 'шиг', 'руу', 'рүү', 'луу', 'лүү', 'хамт', 'учир', 'харин', 'эсвэл', 'гэхдээ',
 ]);
 
 /**
@@ -77,27 +93,95 @@ export function charNgrams(word: string, n = 4): Set<string> {
 }
 
 /**
+ * Strip common Mongolian Cyrillic inflectional suffixes while keeping a >= 3 char stem.
+ */
+export function mongolianStem(word: string): string {
+  if (!word || !CYRILLIC_RE.test(word) || word.length < 4) return word;
+  let stem = word;
+  // Allow up to two passes for stacked agglutinative suffixes (e.g. -ууд-ын, -нууд-аас).
+  for (let pass = 0; pass < 2; pass++) {
+    let stripped = false;
+    for (const suf of MN_SUFFIXES) {
+      if (stem.endsWith(suf) && stem.length - suf.length >= 3) {
+        stem = stem.slice(0, stem.length - suf.length);
+        stripped = true;
+        break;
+      }
+    }
+    if (!stripped) break;
+  }
+  return stem;
+}
+
+/**
+ * Consonant skeleton helper for Mongolian vowel-elision ("эгшиг гээгдэх ёс") pairs
+ * such as "ажил" <-> "ажлын", "мэдээлэл" <-> "мэдээллийн", "газар" <-> "газрын",
+ * "өдөр" <-> "өдрийн", "утас" <-> "утсаар".
+ */
+export function cyrillicConsonantKey(word: string): string {
+  if (!word || !CYRILLIC_RE.test(word) || word.length < 4) return '';
+  const stem = mongolianStem(word);
+  if (stem.length < 3) return '';
+  const head = stem[0];
+  const tail = stem.slice(1).replace(MN_VOWEL_ELISION_RE, '');
+  // Collapse doubled consonants caused by suffixation (e.g. мэдээлл -> мдл).
+  let key = head;
+  for (const ch of tail) {
+    if (ch !== key[key.length - 1]) key += ch;
+  }
+  return key.length >= 3 ? key : '';
+}
+
+/**
  * Return morphological match strength in [0, 1] between a query term and a candidate token.
- * Exact match returns 1.0; strong prefix/stem match (e.g. төлбөр <-> төлбөрийн) returns 0.75-0.85.
+ * Exact match returns 1.0; strong prefix/stem match (e.g. төлбөр <-> төлбөрийн) and
+ * Mongolian vowel-elision skeleton matches (e.g. ажил <-> ажлын) return 0.75-0.85.
  */
 export function morphMatchScore(queryTerm: string, token: string): number {
   if (queryTerm === token) return 1.0;
-  if (CJK_RE.test(queryTerm) || CJK_RE.test(token)) return 0;
-  if (queryTerm.length < 4 || token.length < 4) return 0;
+  const qLen = queryTerm.length;
+  const tLen = token.length;
+  if (qLen < 4 || tLen < 4) return 0;
+  // Fast-reject unrelated tokens before regex/stem/n-gram work (huge speedup & zero Set allocs in hot loops).
+  const firstQ = queryTerm.charCodeAt(0);
+  const firstT = token.charCodeAt(0);
+  if (firstQ !== firstT) return 0;
+  if (tLen - qLen > 8 || qLen - tLen > 6) return 0;
+  if (firstQ >= 0x2e80 && (CJK_RE.test(queryTerm) || CJK_RE.test(token))) return 0;
   // Direct prefix containment for agglutinative suffixes (e.g. төлбөр in төлбөрийн, холболт in холболтын).
-  if (token.startsWith(queryTerm) && token.length - queryTerm.length <= 8) return 0.85;
-  if (queryTerm.startsWith(token) && queryTerm.length - token.length <= 6) return 0.75;
+  if (token.startsWith(queryTerm)) return 0.85;
+  if (queryTerm.startsWith(token)) return 0.75;
+  // Mongolian Cyrillic suffix stripping + vowel-elision consonant skeleton (skip regex for pure ASCII).
+  if (firstQ >= 0x0400 && firstQ <= 0x052f && CYRILLIC_RE.test(queryTerm) && CYRILLIC_RE.test(token)) {
+    const qs = mongolianStem(queryTerm);
+    const ts = mongolianStem(token);
+    if (qs.length >= 3 && qs === ts) return 0.85;
+    if (queryTerm.charCodeAt(1) === token.charCodeAt(1)) {
+      const qk = cyrillicConsonantKey(queryTerm);
+      const tk = cyrillicConsonantKey(token);
+      if (qk.length >= 3 && tk.length >= 3) {
+        if (qk === tk) return 0.82;
+        if ((tk.startsWith(qk) && tk.length - qk.length <= 2) || (qk.startsWith(tk) && qk.length - tk.length <= 1)) {
+          return 0.75;
+        }
+      }
+    }
+  }
   const qp = morphPrefix(queryTerm);
   const tp = morphPrefix(token);
   if (qp.length >= 4 && qp === tp) return 0.7;
-  // Fallback 3-gram / 4-gram Jaccard for close inflection variants (retry <-> retries).
-  const n = Math.min(queryTerm.length, token.length) >= 6 ? 4 : 3;
-  const a = charNgrams(queryTerm, n);
-  const b = charNgrams(token, n);
-  if (!a.size || !b.size) return 0;
+  // Fast inline n-gram Jaccard fallback for close inflection variants (no dual-Set allocation).
+  if (Math.abs(qLen - tLen) > 4) return 0;
+  const n = Math.min(qLen, tLen) >= 6 ? 4 : 3;
+  const qGrams = qLen - n + 1;
+  const tGrams = tLen - n + 1;
+  if (qGrams <= 0 || tGrams <= 0) return 0;
   let inter = 0;
-  for (const g of a) if (b.has(g)) inter++;
-  const union = a.size + b.size - inter;
+  for (let i = 0; i < qGrams; i++) {
+    const g = queryTerm.slice(i, i + n);
+    if (token.includes(g)) inter++;
+  }
+  const union = qGrams + tGrams - inter;
   const jaccard = union > 0 ? inter / union : 0;
   return jaccard >= 0.45 ? Number((jaccard * 0.75).toFixed(3)) : 0;
 }
@@ -109,17 +193,21 @@ export function rawTokens(input: string): string[] {
 
 /**
  * Script-aware token count ESTIMATE (never billed token truth).
- * CJK chars are estimated at ~1.5 chars/token; other scripts at ~4 chars/token.
+ * CJK chars are estimated at ~1.5 chars/token, Cyrillic/Mongolian at ~1.8 chars/token
+ * (reflecting BPE fertility disparity documented by Petrov et al., NeurIPS 2023),
+ * and other scripts at ~4 chars/token.
  */
 export function estimateTokens(text: string): number {
   if (!text) return 0;
   let cjkChars = 0;
+  let cyrillicChars = 0;
   let otherChars = 0;
   for (const ch of text) {
     if (CJK_RE.test(ch)) cjkChars++;
+    else if (CYRILLIC_RE.test(ch)) cyrillicChars++;
     else otherChars++;
   }
-  return Math.max(1, Math.ceil(cjkChars / 1.5 + otherChars / 4));
+  return Math.max(1, Math.ceil(cjkChars / 1.5 + cyrillicChars / 1.8 + otherChars / 4));
 }
 
 export function buildQueryTerms(query: string): Map<string, number> {

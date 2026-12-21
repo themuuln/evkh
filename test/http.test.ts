@@ -19,11 +19,15 @@ async function dispatch(
   method: string,
   url: string,
   body?: string,
+  extraHeaders?: Record<string, string>,
 ): Promise<{ statusCode: number; headers: Record<string, unknown>; body: any }> {
   const req = new PassThrough();
   req.method = method;
   req.url = url;
-  req.headers = body ? { 'content-type': 'application/json' } : {};
+  req.headers = {
+    ...(body ? { 'content-type': 'application/json' } : {}),
+    ...(extraHeaders ?? {}),
+  };
 
   const res = new PassThrough();
   const headers: Record<string, unknown> = {};
@@ -170,6 +174,8 @@ describe('HTTP server contract & spotlightClient', () => {
     assert.equal((await dispatch(engine, state, 'DELETE', '/health')).statusCode, 405);
     assert.equal((await dispatch(engine, state, 'GET', '/unknown')).statusCode, 404);
     assert.equal((await dispatch(engine, state, 'POST', '/v1/spotlight', 'x'.repeat(2 * 1024 * 1024 + 10))).statusCode, 413);
+    assert.equal((await dispatch(engine, state, 'GET', '/health', undefined, { origin: 'https://evil.example' })).statusCode, 403);
+    assert.equal((await dispatch(engine, state, 'GET', '/health', undefined, { origin: 'http://127.0.0.1:8741' })).statusCode, 200);
   });
 
   it('evkhClient defaults to /v1/score, spotlightClient alias defaults to /v1/spotlight, and both return undefined on errors', async () => {

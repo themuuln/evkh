@@ -1,107 +1,107 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Before and after context folding comparison on a failing TypeScript build">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-label="Before and after context folding comparison on failing TypeScript output">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
     </style>
-    <radialGradient id="baGlow" cx="25%" cy="10%" r="75%">
-      <stop offset="0%" stop-color="#1b2a3f" stop-opacity="0.42"/>
-      <stop offset="65%" stop-color="#0f1218" stop-opacity="0.08"/>
-      <stop offset="100%" stop-color="#0b0e14" stop-opacity="0"/>
-    </radialGradient>
+    <pattern id="baHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#36383e" stroke-width="1.2" stroke-opacity="0.55"/>
+    </pattern>
   </defs>
 
-  <!-- Outer pitch-black frame -->
-  <rect x="0.5" y="0.5" width="1199" height="499" rx="16" fill="#05070a" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <!-- Dark stage -->
+  <rect x="0.5" y="0.5" width="1199" height="499" rx="20" fill="#09090b" stroke="#25262b" stroke-width="1"/>
 
-  <!-- Minimal editorial header -->
-  <text x="36" y="42" class="sans" font-size="20" font-weight="600" letter-spacing="-0.025em" fill="#f3f4f6">Before vs. after folding</text>
-  <text x="1164" y="41" text-anchor="end" class="mono" font-size="11.5" fill="#666b75">fixture: failing_tsc · tsc --noEmit</text>
+  <!-- Editorial Header -->
+  <text x="36" y="34" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#8c8c8e">COMPARISON · FAILING_TSC</text>
+  <text x="36" y="60" class="sans" font-size="22" font-weight="600" letter-spacing="-0.025em" fill="#ededee">Before vs. after folding</text>
+  <text x="1164" y="56" text-anchor="end" class="mono" font-size="11" fill="#828385">tsc --noEmit · 175 lines · exit 2</text>
 
-  <!-- Unified macOS split-pane window -->
-  <rect x="36" y="64" width="1128" height="354" rx="12" fill="#0c0f15" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <rect x="36" y="64" width="1128" height="38" rx="12" fill="#0e1118"/>
-  <rect x="36" y="88" width="1128" height="14" fill="#0e1118"/>
-  <line x1="36" y1="102" x2="1164" y2="102" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
-
-  <!-- Traffic lights -->
-  <circle cx="58" cy="83" r="5" fill="#ff5f57"/>
-  <circle cx="76" cy="83" r="5" fill="#febc2e"/>
-  <circle cx="94" cy="83" r="5" fill="#28c840"/>
-
-  <!-- Tabs -->
-  <text x="132" y="87" class="sans" font-size="12" font-weight="500" fill="#666b75">raw</text>
-  <rect x="168" y="71" width="96" height="24" rx="6" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="216" y="87" text-anchor="middle" class="sans" font-size="12" font-weight="500" fill="#eef0f3">evkh · folded</text>
-  <text x="1144" y="87" text-anchor="end" class="mono" font-size="11" fill="#34c174">−87% est. tokens · 100% diagnostics</text>
-
-  <!-- Left Pane: Raw Output -->
-  <rect x="48" y="114" width="538" height="292" rx="9" fill="#0b0e14" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
-  <text x="64" y="138" class="sans" font-size="12" font-weight="600" fill="#8b92a1">Raw tool output</text>
-  <text x="570" y="138" text-anchor="end" class="mono" font-size="11" fill="#666b75">175 lines · ~1,950 est. tok</text>
-  <line x1="48" y1="149" x2="586" y2="149" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
+  <!-- Left Lit Surface: Raw Tool Output -->
+  <rect x="36" y="82" width="546" height="332" rx="14" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <line x1="50" y1="82.8" x2="568" y2="82.8" stroke="#ffffff" stroke-opacity="0.08" stroke-width="0.8"/>
+  <text x="56" y="110" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#8c8c8e">RAW TOOL OUTPUT</text>
+  <text x="562" y="110" text-anchor="end" class="mono" font-size="10.8" fill="#828385">175 lines · ~1,950 est. tok</text>
+  <line x1="36" y1="124" x2="582" y2="124" stroke="#1c1d20" stroke-width="1"/>
 
   <g class="mono" font-size="11">
-    <text x="64" y="172" fill="#9ca3af">&gt; tsc --noEmit -p tsconfig.json</text>
-    <text x="64" y="191" fill="#525866">Checking src/modules/feature_1/index.ts ... ok (11ms)</text>
-    <text x="64" y="209" fill="#525866">Checking src/modules/feature_2/index.ts ... ok (12ms)</text>
-    <text x="64" y="227" fill="#525866">Checking src/modules/feature_3/index.ts ... ok (13ms)</text>
-    <text x="64" y="245" fill="#464c58">  ... 92 more identical passing lines ...</text>
-    <rect x="56" y="255" width="522" height="40" rx="4" fill="#281317"/>
-    <rect x="56" y="255" width="2" height="40" fill="#f0524f" fill-opacity="0.7"/>
-    <text x="66" y="272" fill="#f0524f">src/payments/checkout.ts(142,19): error TS2345:</text>
-    <text x="66" y="288" fill="#e5a3a2">  Argument 'string | undefined' not assignable to 'string'</text>
-    <text x="64" y="311" fill="#525866">Checking src/modules/feature_96/handler.ts ... ok (9ms)</text>
-    <text x="64" y="329" fill="#525866">Checking src/modules/feature_97/handler.ts ... ok (10ms)</text>
-    <text x="64" y="347" fill="#464c58">  ... 68 more identical passing lines ...</text>
-    <rect x="56" y="356" width="522" height="22" rx="4" fill="#281317"/>
-    <rect x="56" y="356" width="2" height="22" fill="#f0524f" fill-opacity="0.7"/>
-    <text x="66" y="371" fill="#f0524f">src/auth/token.ts(88,7): error TS2322: number → string</text>
-    <text x="64" y="395" fill="#d69b45">Found 2 errors in 2 files · exit 2</text>
+    <text x="56" y="149" fill="#a8a8aa">&gt; tsc --noEmit -p tsconfig.json</text>
+    <text x="56" y="169" fill="#828385">Checking src/modules/feature_1/index.ts ... ok (11ms)</text>
+    <text x="56" y="187" fill="#828385">Checking src/modules/feature_2/index.ts ... ok (12ms)</text>
+    <text x="56" y="205" fill="#828385">Checking src/modules/feature_3/index.ts ... ok (13ms)</text>
+    <text x="56" y="223" fill="#5e5f64">  ... 92 more identical passing lines ...</text>
+
+    <rect x="48" y="236" width="522" height="42" rx="4" fill="#ff6b5e" fill-opacity="0.10"/>
+    <rect x="48" y="236" width="2.5" height="42" fill="#ff6b5e"/>
+    <text x="60" y="253" fill="#ff6b5e">src/payments/checkout.ts(142,19): error TS2345:</text>
+    <text x="60" y="270" fill="#d4d4d5">  Argument 'string | undefined' not assignable to 'string'</text>
+
+    <text x="56" y="297" fill="#828385">Checking src/modules/feature_96/handler.ts ... ok (9ms)</text>
+    <text x="56" y="315" fill="#828385">Checking src/modules/feature_97/handler.ts ... ok (10ms)</text>
+    <text x="56" y="333" fill="#5e5f64">  ... 68 more identical passing lines ...</text>
+
+    <rect x="48" y="346" width="522" height="24" rx="4" fill="#ff6b5e" fill-opacity="0.10"/>
+    <rect x="48" y="346" width="2.5" height="24" fill="#ff6b5e"/>
+    <text x="60" y="362" fill="#ff6b5e">src/auth/token.ts(88,7): error TS2322: number → string</text>
+
+    <text x="56" y="394" fill="#f2b544">Found 2 errors in 2 files · Process exited with code 2</text>
   </g>
 
-  <!-- Subtle center arrow between panes -->
-  <path d="M 594 260 L 606 260 M 601 255 L 607 260 L 601 265" fill="none" stroke="#1ba6e0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Subtle center arrow -->
+  <path d="M 592 248 L 606 248 M 601 242 L 608 248 L 601 254" fill="none" stroke="#7f9cff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Right Focused Pane: Folded Output -->
-  <rect x="614" y="114" width="538" height="292" rx="9" fill="#0e1118"/>
-  <rect x="614" y="114" width="538" height="292" rx="9" fill="url(#baGlow)"/>
-  <rect x="614.5" y="114.5" width="537" height="291" rx="8.5" fill="none" stroke="#1ba6e0" stroke-opacity="0.48" stroke-width="1"/>
-  <text x="630" y="138" class="sans" font-size="12" font-weight="600" fill="#eef0f3">evkh folded output</text>
-  <text x="1136" y="138" text-anchor="end" class="mono" font-size="11" fill="#8b92a1">14 lines · ~260 est. tok  <tspan fill="#34c174">−87%</tspan></text>
-  <line x1="614" y1="149" x2="1152" y2="149" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
+  <!-- Right Lit Surface: evkh Folded Output (2px cyanotype top edge) -->
+  <rect x="618" y="82" width="546" height="332" rx="14" fill="#111214" stroke="#36383e" stroke-width="1"/>
+  <rect x="632" y="82" width="518" height="2.2" rx="1" fill="#7f9cff"/>
+  <text x="638" y="110" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#ededee">EVKH FOLDED OUTPUT</text>
+  <rect x="1084" y="94" width="60" height="22" rx="11" fill="#4cc38a" fill-opacity="0.10" stroke="#4cc38a" stroke-opacity="0.40" stroke-width="0.9"/>
+  <circle cx="1096" cy="105" r="2.6" fill="#4cc38a"/>
+  <text x="1120" y="108.5" text-anchor="middle" class="mono" font-size="10" fill="#4cc38a">−87%</text>
+  <text x="1074" y="110" text-anchor="end" class="mono" font-size="10.5" fill="#8c8c8e">14L · ~260 est. tok</text>
+  <line x1="618" y1="124" x2="1164" y2="124" stroke="#1c1d20" stroke-width="1"/>
 
-  <g class="mono" font-size="11">
-    <rect x="622" y="158" width="522" height="22" rx="4" fill="#101c24"/>
-    <text x="632" y="173" fill="#38b9da">[evkh: snapshot=a1b2c3d4 | lines=175 | exit=2]</text>
+  <g class="mono" font-size="10.4">
+    <!-- New live line-1 savings header -->
+    <rect x="630" y="136" width="522" height="26" rx="5" fill="#17181b" stroke="#25262b" stroke-width="0.8"/>
+    <text x="640" y="153" fill="#a3b6ff">[evkh: 1.9K→260 chars (−87%, ~425 est. tok saved) | snap=a1b2c3d4 | exit=2]</text>
 
-    <text x="632" y="196" fill="#9ca3af">&gt; tsc --noEmit -p tsconfig.json</text>
+    <text x="640" y="179" font-size="11" fill="#a8a8aa">&gt; tsc --noEmit -p tsconfig.json</text>
 
-    <rect x="622" y="206" width="522" height="20" rx="4" fill="#141821"/>
-    <text x="632" y="220" fill="#666b75">[omitted output lines 3-96]</text>
+    <!-- Hatched omitted block 1 -->
+    <rect x="630" y="189" width="522" height="24" rx="4" fill="#0d0e11" stroke="#1c1d20" stroke-width="0.8"/>
+    <rect x="630" y="189" width="522" height="24" rx="4" fill="url(#baHatch)"/>
+    <text x="640" y="205" fill="#828385">[omitted output lines 3–96]</text>
 
-    <rect x="622" y="234" width="522" height="68" rx="4" fill="#281317"/>
-    <rect x="622" y="234" width="2" height="68" fill="#f0524f" fill-opacity="0.78"/>
-    <text x="632" y="251" fill="#f0524f">src/payments/checkout.ts(142,19): error TS2345:</text>
-    <text x="632" y="267" fill="#e5a3a2">  Argument 'string | undefined' not assignable to 'string'</text>
-    <text x="632" y="283" fill="#e5e7eb">    142   chargeCustomer(req.customerId, amount);</text>
-    <text x="632" y="296" fill="#f0524f">                         ~~~~~~~~~~~~~~</text>
+    <!-- Error block 1 -->
+    <rect x="630" y="221" width="522" height="66" rx="4" fill="#ff6b5e" fill-opacity="0.10"/>
+    <rect x="630" y="221" width="2.5" height="66" fill="#ff6b5e"/>
+    <text x="642" y="238" font-size="10.8" fill="#ff6b5e">src/payments/checkout.ts(142,19): error TS2345:</text>
+    <text x="642" y="254" fill="#d4d4d5">  Argument 'string | undefined' not assignable to 'string'</text>
+    <text x="642" y="269" fill="#ededee">    142   chargeCustomer(req.customerId, amount);</text>
+    <text x="642" y="281" fill="#ff6b5e">                         ~~~~~~~~~~~~~~</text>
 
-    <rect x="622" y="310" width="522" height="20" rx="4" fill="#141821"/>
-    <text x="632" y="324" fill="#666b75">[omitted output lines 101-170]</text>
+    <!-- Hatched omitted block 2 -->
+    <rect x="630" y="295" width="522" height="24" rx="4" fill="#0d0e11" stroke="#1c1d20" stroke-width="0.8"/>
+    <rect x="630" y="295" width="522" height="24" rx="4" fill="url(#baHatch)"/>
+    <text x="640" y="311" fill="#828385">[omitted output lines 101–170]</text>
 
-    <rect x="622" y="338" width="522" height="22" rx="4" fill="#281317"/>
-    <rect x="622" y="338" width="2" height="22" fill="#f0524f" fill-opacity="0.78"/>
-    <text x="632" y="353" fill="#f0524f">src/auth/token.ts(88,7): error TS2322: number → string</text>
+    <!-- Error block 2 -->
+    <rect x="630" y="327" width="522" height="24" rx="4" fill="#ff6b5e" fill-opacity="0.10"/>
+    <rect x="630" y="327" width="2.5" height="24" fill="#ff6b5e"/>
+    <text x="642" y="343" font-size="10.8" fill="#ff6b5e">src/auth/token.ts(88,7): error TS2322: number → string</text>
 
-    <text x="632" y="378" fill="#d69b45">Found 2 errors in 2 files · exit 2</text>
-    <text x="632" y="396" fill="#34c174" font-size="10.5">✓ diagnostics, caret, and exit code preserved</text>
+    <!-- Exit block -->
+    <rect x="630" y="359" width="522" height="24" rx="4" fill="#f2b544" fill-opacity="0.09"/>
+    <rect x="630" y="359" width="2.5" height="24" fill="#f2b544"/>
+    <text x="642" y="375" fill="#f2b544">Found 2 errors in 2 files · Process exited with code 2</text>
+
+    <text x="636" y="400" font-size="10.4" fill="#4cc38a">● 100% diagnostics, caret, and exit code preserved</text>
   </g>
 
-  <!-- Bottom exact recovery bar -->
-  <rect x="36" y="432" width="1128" height="44" rx="10" fill="#0d1016" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <rect x="36" y="442" width="2.5" height="24" rx="1" fill="#1ba6e0"/>
-  <text x="56" y="459" class="sans" font-size="12.5" font-weight="600" fill="#e5e7eb">Exact recovery</text>
-  <text x="162" y="459" class="mono" font-size="12" fill="#38b9da">evkh_expand("a1b2c3d4", 40, 60)</text>
-  <text x="424" y="459" class="sans" font-size="12.5" fill="#8b92a1">→ returns original lines 40–60 verbatim (SHA-256 verified) without rerunning tsc.</text>
+  <!-- Bottom Lit Recovery Strip -->
+  <rect x="36" y="430" width="1128" height="46" rx="12" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <rect x="36" y="440" width="2.5" height="26" rx="1" fill="#7f9cff"/>
+  <text x="56" y="457" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#8c8c8e">EXACT RECOVERY</text>
+  <text x="196" y="457" class="mono" font-size="11.6" fill="#a3b6ff">evkh_expand("a1b2c3d4", 40, 60)</text>
+  <text x="456" y="457" class="sans" font-size="12.5" fill="#a8a8aa">→ returns original lines 40–60 verbatim (SHA-256 verified) without rerunning tsc.</text>
 </svg>

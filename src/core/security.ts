@@ -61,8 +61,41 @@ const SECRET_CONTENT_PATTERNS: RegExp[] = [
   /\bgithub_pat_[A-Za-z0-9_]{22,}\b/,
   /\bxox[baprs]-[A-Za-z0-9-]{20,}\b/,
   /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{24,}\b/,
+  /\brk_(?:live|test)_[0-9A-Za-z]{20,}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis):\/\/[^:\s/]+:[^@\s/]+@/i,
+  /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
   /\bAuthorization:\s*Bearer\s+[A-Za-z0-9._-]{24,}/i,
 ];
+
+const UNSAFE_REGEX_PATTERNS: RegExp[] = [
+  // Nested quantifiers inside a group followed by another quantifier, e.g. (a+)+, ([a-z]+)*, (a{1,5})+
+  /\([^)]*(?:[+*]|\{\d+,\d*\})[^)]*\)\s*(?:[+*?]|\{\d+)/,
+  // Alternation inside a quantified group with overlapping/quantified branches, e.g. (a|a)+
+  /\(\s*(?:[^()|]+)\|[^()]*\)\s*(?:[+*]|\{\d+)/,
+  // Quantified backreferences, e.g. (\w+)\1+
+  /\\[1-9]\s*(?:[+*]|\{\d+)/,
+];
+
+/**
+ * Compile a user/agent-supplied regular expression with ReDoS safety guards:
+ * rejects empty patterns, patterns > 256 chars, and nested-quantifier shapes
+ * prone to catastrophic backtracking.
+ */
+export function compileSafeRegExp(pattern: string, flags = ''): RegExp {
+  if (!pattern || typeof pattern !== 'string') {
+    throw new Error('Regex pattern must be a non-empty string.');
+  }
+  if (pattern.length > 256) {
+    throw new Error(`Regex pattern rejected: length ${pattern.length} exceeds 256 characters.`);
+  }
+  for (const unsafe of UNSAFE_REGEX_PATTERNS) {
+    if (unsafe.test(pattern)) {
+      throw new Error(`Regex pattern rejected for potential catastrophic backtracking (ReDoS): "${pattern}"`);
+    }
+  }
+  return new RegExp(pattern, flags);
+}
 
 export function resolveWorkspaceRoots(roots?: string[]): string[] {
   const raw = roots && roots.length ? roots : [process.cwd()];
@@ -111,9 +144,43 @@ export function isSecretPath(relOrAbsPath: string): boolean {
 
 export function detectSecretContent(text: string): boolean {
   if (!text) return false;
-  const sample = text.length > 262144 ? text.slice(0, 262144) : text;
-  for (const re of SECRET_CONTENT_PATTERNS) {
-    if (re.test(sample)) return true;
+  // Fast literal pre-check skips full-text regex scanning when no secret signature hint exists.
+  const hasHint =
+    text.includes('PRIVATE KEY') ||
+    text.includes('AKIA') ||
+    text.includes('ASIA') ||
+    text.includes('ghp_') ||
+    text.includes('gho_') ||
+    text.includes('ghu_') ||
+    text.includes('ghs_') ||
+    text.includes('ghr_') ||
+    text.includes('github_pat_') ||
+    text.includes('xox') ||
+    text.includes('sk-') ||
+    text.includes('rk_') ||
+    text.includes('AIza') ||
+    text.includes('://') ||
+    text.includes('eyJ') ||
+    text.includes('Bearer') ||
+    text.includes('bearer');
+  if (!hasHint) return false;
+  const maxTotal = 5 * 1024 * 1024;
+  const limit = Math.min(text.length, maxTotal);
+  const chunkSize = 262144;
+  const overlap = 1024;
+  if (limit <= chunkSize) {
+    const sample = limit === text.length ? text : text.slice(0, limit);
+    for (const re of SECRET_CONTENT_PATTERNS) {
+      if (re.test(sample)) return true;
+    }
+    return false;
+  }
+  for (let offset = 0; offset < limit; offset += chunkSize - overlap) {
+    const chunk = text.slice(offset, Math.min(limit, offset + chunkSize));
+    for (const re of SECRET_CONTENT_PATTERNS) {
+      if (re.test(chunk)) return true;
+    }
+    if (offset + chunkSize >= limit) break;
   }
   return false;
 }

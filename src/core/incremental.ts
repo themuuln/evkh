@@ -1,3 +1,4 @@
+import { formatCompactCount, formatFoldReport } from './report.ts';
 import { estimateTokens } from './tokenizer.ts';
 import type { SnapshotStore } from './store.ts';
 import type { ContentType, FoldResult } from './types.ts';
@@ -153,13 +154,32 @@ export function tryIncrementalRead(
   mtimeMs: number,
   contentType: ContentType,
 ): FoldResult | undefined {
-  const prior = store.findLatestBySourcePath(canonicalPath);
+  const prior = store.findLatestBySourcePath(canonicalPath, { tools: ['read'] });
   if (!prior) return undefined;
 
   const lineCount = currentText ? currentText.split('\n').length : 0;
   if (prior.meta.digest === currentDigest) {
-    const msg = `[evkh: unchanged since snapshot=${prior.meta.id} path=${relativePath} lines=1-${lineCount} digest=${currentDigest.slice(0, 12)}]`;
+    const origTok = estimateTokens(currentText);
+    const provisional = `[evkh: unchanged since snapshot=${prior.meta.id} | ${formatCompactCount(currentText.length)}→999 chars (-99%, ~999 est. tok saved) | path=${relativePath} | lines=1-${lineCount} | digest=${currentDigest.slice(0, 12)}]`;
+    const estOutChars = provisional.length;
+    const estOutTok = estimateTokens(provisional);
+    const estPct = currentText.length > 0 ? Math.round(((currentText.length - estOutChars) / currentText.length) * 100) : 0;
+    const estSavedTok = Math.max(0, origTok - estOutTok);
+    const msg = `[evkh: unchanged since snapshot=${prior.meta.id} | ${formatCompactCount(currentText.length)}→${formatCompactCount(estOutChars)} chars (-${estPct}%, ~${formatCompactCount(estSavedTok)} est. tok saved) | path=${relativePath} | lines=1-${lineCount} | digest=${currentDigest.slice(0, 12)}]`;
     if (msg.length >= currentText.length) return undefined;
+    const outTok = estimateTokens(msg);
+    const report = formatFoldReport({
+      tool: 'read',
+      originalChars: currentText.length,
+      outputChars: msg.length,
+      estimatedOriginalTokens: origTok,
+      estimatedOutputTokens: outTok,
+      cutLines: lineCount,
+      snapshotId: prior.meta.id,
+      sourcePath: relativePath,
+      parser: 'incremental:unchanged',
+      folded: true,
+    });
     return {
       folded: true,
       output: msg,
@@ -167,8 +187,8 @@ export function tryIncrementalRead(
       outputChars: msg.length,
       originalLines: lineCount,
       outputLines: 1,
-      estimatedOriginalTokens: estimateTokens(currentText),
-      estimatedOutputTokens: estimateTokens(msg),
+      estimatedOriginalTokens: origTok,
+      estimatedOutputTokens: outTok,
       keptRanges: [],
       omittedRanges: lineCount ? [{ start: 1, end: lineCount }] : [],
       diagnosticsProtected: 0,
@@ -179,6 +199,7 @@ export function tryIncrementalRead(
       parser: 'incremental:unchanged',
       snapshotId: prior.meta.id,
       header: msg,
+      report,
     };
   }
 
@@ -195,9 +216,33 @@ export function tryIncrementalRead(
     sourceDigest: currentDigest,
     sourceMtimeMs: mtimeMs,
   });
-  const header = `[evkh: diff vs prior snapshot=${prior.meta.id}; new snapshot=${saved.id}; expand 1-${lineCount} for full file]`;
+  const origTok = estimateTokens(currentText);
+  const provisionalHeader = `[evkh: diff (-99%, ~999 est. tok saved) vs prior snapshot=${prior.meta.id} | new snapshot=${saved.id} | expand 1-${lineCount}]`;
+  const provisionalOutput = `${provisionalHeader}\n${diff}`;
+  const estOutTok = estimateTokens(provisionalOutput);
+  const estPct =
+    currentText.length > 0
+      ? Math.round(((currentText.length - provisionalOutput.length) / currentText.length) * 100)
+      : 0;
+  const estSavedTok = Math.max(0, origTok - estOutTok);
+  const header = `[evkh: diff (-${estPct}%, ~${formatCompactCount(estSavedTok)} est. tok saved) vs prior snapshot=${prior.meta.id} | new snapshot=${saved.id} | expand 1-${lineCount}]`;
   const output = `${header}\n${diff}`;
   if (output.length >= currentText.length * 0.85) return undefined;
+
+  const outLines = output.split('\n').length;
+  const outTok = estimateTokens(output);
+  const report = formatFoldReport({
+    tool: 'read',
+    originalChars: currentText.length,
+    outputChars: output.length,
+    estimatedOriginalTokens: origTok,
+    estimatedOutputTokens: outTok,
+    cutLines: Math.max(0, lineCount - outLines),
+    snapshotId: saved.id,
+    sourcePath: relativePath,
+    parser: 'incremental:diff',
+    folded: true,
+  });
 
   return {
     folded: true,
@@ -205,9 +250,9 @@ export function tryIncrementalRead(
     originalChars: currentText.length,
     outputChars: output.length,
     originalLines: lineCount,
-    outputLines: output.split('\n').length,
-    estimatedOriginalTokens: estimateTokens(currentText),
-    estimatedOutputTokens: estimateTokens(output),
+    outputLines: outLines,
+    estimatedOriginalTokens: origTok,
+    estimatedOutputTokens: outTok,
     keptRanges: [],
     omittedRanges: [],
     diagnosticsProtected: 0,
@@ -218,5 +263,6 @@ export function tryIncrementalRead(
     parser: 'incremental:diff',
     snapshotId: saved.id,
     header,
+    report,
   };
 }

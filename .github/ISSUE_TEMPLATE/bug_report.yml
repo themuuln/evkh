@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report a bug in evkh (folding, outline, MCP, hooks, installer, or benchmarks)
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, please use [GitHub Private Security Advisories](https://github.com/themuuln/evkh/security/advisories/new) instead of opening a public issue.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+        - Windows (native)
+        - Windows (WSL)
+    validations:
+      required: true
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Harness / Entry Point
+      options:
+        - CLI (evkh ...)
+        - Claude Code (MCP / hooks / statusLine)
+        - Google Antigravity (MCP / hooks)
+        - OpenAI Codex (MCP)
+        - Oh My Pi (OMP)
+        - HTTP server (evkh serve)
+        - Programmatic library (dist/index.js)
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Runtime & evkh versions
+      placeholder: "e.g. evkh 1.0.0, Node v22.18.0, Bun 1.3.10"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Provide the exact command, input snippet (redacted — no secrets!), and flags.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. actual behavior
+    validations:
+      required: true

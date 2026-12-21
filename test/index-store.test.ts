@@ -96,4 +96,39 @@ describe('persistent inverted artifact index', () => {
     assert.equal(healed.hits.length, 1);
     assert.equal(healed.hits[0].snapshotId, targetId);
   });
+
+  it('safely indexes and queries JavaScript Object.prototype property names without crashing', () => {
+    const store = new SnapshotStore({ storeDir, workspaceRoot: '/ws/proto', sessionId: 'sproto' });
+    const saved = store.save({
+      text: 'class Demo {\n  constructor() { return this.toString(); }\n  check() { return this.hasOwnProperty("valueOf") && __proto__; }\n}',
+      contentType: 'code',
+    });
+
+    const idx = store.getSearchIndex();
+    assert.equal(idx.docCount, 1);
+    const hit = idx.queryCandidates('constructor toString valueOf hasOwnProperty');
+    assert.ok(hit.has(saved.id));
+
+    // Also verify reload from persisted JSON keeps prototype keys safe.
+    const reloaded = new SnapshotStore({ storeDir, workspaceRoot: '/ws/proto', sessionId: 'sproto' });
+    const res = searchArtifacts(reloaded, 'constructor');
+    assert.equal(res.hits.length, 1);
+    assert.equal(res.hits[0].snapshotId, saved.id);
+    // Querying an absent prototype property must return 0 hits cleanly.
+    const absent = searchArtifacts(reloaded, 'toExponential');
+    assert.equal(absent.totalMatches, 0);
+  });
+
+  it('recalls Mongolian vowel-elision inflections across the sharded artifact index', () => {
+    const store = new SnapshotStore({ storeDir, workspaceRoot: '/ws/mn-elision', sessionId: 'smn' });
+    let targetId = '';
+    for (let i = 0; i < 20; i++) {
+      const body = i === 14 ? 'Алдаа: ажлын мэдээллийн сангийн хүсэлт амжилтгүй' : `хэвийн бичлэг дугаар ${i}`;
+      const saved = store.save({ text: `row ${i}\n${body}\nend ${i}`, contentType: 'log' });
+      if (i === 14) targetId = saved.id;
+    }
+    assert.equal(store.getSearchIndex().isSharded, true);
+    const res = searchArtifacts(store, 'ажил мэдээлэл');
+    assert.ok(res.hits.some(h => h.snapshotId === targetId));
+  });
 });

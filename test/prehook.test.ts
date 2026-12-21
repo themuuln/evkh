@@ -3,7 +3,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { processAntigravityPreHook, processClaudeCodePreHook } from '../src/adapters/hooks.ts';
+import {
+  formatAntigravityPostHookStdout,
+  formatAntigravityPreHookStdout,
+  processAntigravityPreHook,
+  processClaudeCodePreHook,
+} from '../src/adapters/hooks.ts';
 import { installHarness, uninstallHarness } from '../src/adapters/installer.ts';
 
 describe('PreToolUse assist/enforce hooks & installer lifecycle', () => {
@@ -74,14 +79,65 @@ describe('PreToolUse assist/enforce hooks & installer lifecycle', () => {
       withHooks: true,
       hookMode: 'enforce',
     });
-    const cfg = JSON.parse(readFileSync(inst.configPath, 'utf8'));
+    assert.equal(inst.settingsPath, join(tmpHome, '.claude', 'settings.json'));
+    const cfg = JSON.parse(readFileSync(inst.settingsPath!, 'utf8'));
     assert.equal(cfg.hooks.PreToolUse.length, 1);
     assert.equal(cfg.hooks.PostToolUse.length, 1);
     assert.match(JSON.stringify(cfg.hooks.PreToolUse), /--hook-mode enforce/);
 
     uninstallHarness({ harness: 'claude-code', targetDir: tmpHome });
-    const after = JSON.parse(readFileSync(inst.configPath, 'utf8'));
+    const after = JSON.parse(readFileSync(inst.settingsPath!, 'utf8'));
     assert.equal(after.hooks.PreToolUse.length, 0);
     assert.equal(after.hooks.PostToolUse.length, 0);
+  });
+
+  it('installs Antigravity hooks.json preserving existing hooks and handles protojson payloads strictly', () => {
+    const agyDir = join(tmpHome, '.gemini', 'config');
+    const agyMcp = join(agyDir, 'mcp_config.json');
+    const agyHooks = join(agyDir, 'hooks.json');
+    writeFileSync(join(ws, 'keep.txt'), 'ok', 'utf8');
+    const inst0 = installHarness({ harness: 'antigravity', targetDir: tmpHome, cliPath: '/abs/dist/cli.js' });
+    assert.equal(inst0.configPath, agyMcp);
+    writeFileSync(
+      agyHooks,
+      JSON.stringify({ 'secret-read-guard': { PreToolUse: [{ matcher: 'read_file', hooks: [{ type: 'command', command: './keep.sh' }] }] } }, null, 2),
+    );
+
+    const inst = installHarness({
+      harness: 'antigravity',
+      targetDir: tmpHome,
+      cliPath: '/abs/dist/cli.js',
+      withHooks: true,
+      hookMode: 'enforce',
+    });
+    assert.equal(inst.settingsPath, agyHooks);
+    const hooksCfg = JSON.parse(readFileSync(agyHooks, 'utf8'));
+    assert.ok(hooksCfg['secret-read-guard'], 'existing hook must be preserved');
+    assert.ok(hooksCfg.evkh.PreToolUse);
+    assert.ok(hooksCfg.evkh.PostToolUse);
+    assert.match(hooksCfg.evkh.PreToolUse[0].hooks[0].command, /--hook-mode enforce/);
+    assert.equal(JSON.parse(readFileSync(agyMcp, 'utf8')).hooks, undefined, 'hooks must live in hooks.json, not mcp_config.json');
+
+    // Official protojson { toolCall: { name, args }, cwd, workspacePaths }
+    const denyDecision = processAntigravityPreHook(
+      { toolCall: { id: 't1', name: 'read_file', args: { Path: 'large.ts' } }, cwd: ws, workspacePaths: [ws] },
+      { mode: 'enforce', workspaceRoots: [ws] },
+    );
+    assert.equal(denyDecision.decision, 'deny');
+    assert.deepEqual(Object.keys(formatAntigravityPreHookStdout(denyDecision)).sort(), ['decision', 'reason']);
+
+    const allowDecision = processAntigravityPreHook(
+      { toolCall: { id: 't2', name: 'read_file', args: { Path: 'small.ts' } }, cwd: ws, workspacePaths: [ws] },
+      { mode: 'enforce', workspaceRoots: [ws] },
+    );
+    assert.deepEqual(formatAntigravityPreHookStdout(allowDecision), {});
+    assert.deepEqual(formatAntigravityPostHookStdout({ folded: false, note: 'no toolResult' }), {});
+    assert.deepEqual(formatAntigravityPostHookStdout({ folded: true, overwriteResult: 'folded' }), { overwriteResult: 'folded' });
+
+    // Clean uninstall removes evkh from hooks.json while preserving secret-read-guard
+    uninstallHarness({ harness: 'antigravity', targetDir: tmpHome });
+    const afterHooks = JSON.parse(readFileSync(agyHooks, 'utf8'));
+    assert.equal(afterHooks.evkh, undefined);
+    assert.ok(afterHooks['secret-read-guard']);
   });
 });

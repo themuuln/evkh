@@ -9,18 +9,18 @@ src/
   cli.ts                 CLI entry point (#!/usr/bin/env node, dist/cli.js)
   core/
     types.ts             Shared strict TypeScript contracts
-    tokenizer.ts         Unicode + camelCase + Mongolian/Cyrillic + CJK unigram/bigram tokenizer
+    tokenizer.ts         Unicode + camelCase + Mongolian suffix/vowel-elision/stopwords + Cyrillic/CJK token estimator
     limits.ts            Semaphore (concurrency + queue + timeout), LRU cache, timing
-    fold.ts              Folding engine, diagnostic/diff/scope protection, 1-based ranges
-    outline.ts             Multi-language structural symbol extractor (TS/JS/Py/Go/Rust/C/MD/JSON)
+    fold.ts              Folding engine, diagnostic/diff/scope protection, anchored-header idempotency
+    outline.ts             Multi-language structural symbol extractor (TS/JS, Py, Go, Rust, C, MD, JSON)
     symbols.ts             Cross-file workspace symbol definition & reference lookup
-    semantic-lite.ts       Zero-dep bilingual engineering concept/synonym expander (MN↔EN, EN↔EN)
+    semantic-lite.ts       Compact 11-domain clean-room engineering seed lexicon (MN↔EN, EN↔EN)
     index-store.ts         Auto-sharded bounded persistent inverted index (search-index/)
     router.ts              Content classifier (18 types incl. git/pkg/docker/k8s/terraform/gh/sql/cloud)
     parsers.ts             14 zero-inference deterministic parsers with exact line masks
-    scorer.ts              BM25 + morphological + concept + structural scorer, neural shortlister
-    security.ts            Workspace root jail, symlink escape checks, secret/binary guards
-    store.ts               Workspace/session immutable SHA-256 snapshot store + tombstones + index
+    scorer.ts              BM25 + morphological + seed-lexicon + structural scorer, neural shortlister
+    security.ts            Workspace root jail, symlink escape, ReDoS regex guard, full-text secret/binary guards
+    store.ts               File-locked workspace/session immutable SHA-256 snapshot store + tombstones + index
     incremental.ts         LCS unified diff generator & unchanged/diff-on-reread handler
     artifacts.ts           Inverted-index BM25, regex & cross-lingual search across snapshots
     accounting.ts          Separated ledger (actual gross/net vs hypothetical shadow/holdout)
@@ -96,7 +96,7 @@ Every omission marker `[omitted output lines start-end]` maps 1-to-1 to the orig
 
 ### MCP (`evkh mcp`)
 
-- Transport: newline-delimited JSON-RPC 2.0 over `stdin`/`stdout` (zero non-protocol bytes on `stdout`).
+- Transport: newline-delimited JSON-RPC 2.0 over `stdin`/`stdout` (zero non-protocol bytes on `stdout`, compact single-line JSON tool responses with `"report"` as key #1).
 - Methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`.
 - Tools: `evkh_read`, `evkh_outline`, `evkh_symbol`, `evkh_search`, `evkh_expand`, `evkh_search_artifacts`, `evkh_fold`, `evkh_stats`, `evkh_store_manage`.
 
@@ -126,7 +126,7 @@ Example `tools/call` request:
 - `POST /v1/fold` — invokes `EvkhEngine.processText`.
 - `GET /health` — backend, model, requests, p50/p95 latency, RSS, cache entries, uptime.
 - `GET /metrics` — HTTP stats plus full separated accounting summary.
-- Guards: 2 MiB max body (`413`), invalid JSON (`400`), method check (`405`), unknown path (`404`), concurrency limit (`429`), loopback bind default.
+- Guards: loopback Origin check (`403` on non-loopback `Origin`), 2 MiB max body (`413`), invalid JSON (`400`), method check (`405`), unknown path (`404`), concurrency limit (`429`) on `/v1/score`, `/v1/spotlight`, and `/v1/fold`, loopback bind default.
 
 `POST /v1/score` (`questions` shape):
 

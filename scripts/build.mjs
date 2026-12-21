@@ -19,6 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -66,7 +67,8 @@ function runBunBuild() {
   }
 
   // Fallback for sandboxed environments where parent directory listing above rootDir is denied.
-  const tmpMirror = join('/tmp', `evkh-bun-build-${process.pid}`);
+  const mirrorBase = process.platform === 'win32' ? tmpdir() : existsSync('/tmp') ? '/tmp' : tmpdir();
+  const tmpMirror = join(mirrorBase, `evkh-bun-build-${process.pid}`);
   try {
     rmSync(tmpMirror, { recursive: true, force: true });
     mkdirSync(tmpMirror, { recursive: true });

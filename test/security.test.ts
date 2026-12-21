@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import { EvkhEngine } from '../src/core/pipeline.ts';
 import {
   WorkspaceSecurityError,
+  compileSafeRegExp,
   detectSecretContent,
   isBinaryBuffer,
   isSecretPath,
@@ -98,5 +99,22 @@ describe('workspace security & isolation', () => {
       () => engine.readFile('big.txt'),
       (err: unknown) => err instanceof WorkspaceSecurityError && err.code === 'file_too_large',
     );
+  });
+
+  it('rejects ReDoS patterns and detects secrets past 256 KiB as well as DB URLs and JWTs', () => {
+    assert.throws(() => compileSafeRegExp('(a+)+$'), /ReDoS/);
+    assert.throws(() => compileSafeRegExp('([a-z]+)*b'), /ReDoS/);
+    assert.throws(() => compileSafeRegExp('a'.repeat(300)), /256/);
+    assert.ok(compileSafeRegExp('error\\s+TS\\d+').test('error TS2345'));
+
+    const fakeDbUrl = ['postgres', '://admin:supersecret', '@db.internal:5432/app'].join('');
+    const lateSecret = 'x'.repeat(310_000) + `\n${fakeDbUrl}\n`;
+    assert.equal(detectSecretContent(lateSecret), true);
+    const fakeJwt = [
+      'eyJ' + 'hbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9',
+      'eyJ' + 'zdWIiOiIxMjM0NTY3ODkwIn0',
+      'dGVzdF9zaWduYXR1cmVfZHVtbXlfMTIz',
+    ].join('.');
+    assert.equal(detectSecretContent(`token=${fakeJwt}`), true);
   });
 });

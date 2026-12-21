@@ -1,6 +1,6 @@
 # evkh
 
-> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime dependencies, zero bundled model weights, zero shell execution over MCP, 14 deterministic format parsers, 9 safe stdio MCP tools, multi-language outlines and cross-file symbol lookup, auto-sharded inverted artifact index, and native Mongolian Cyrillic inflection + cross-lingual concept recall.
+> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime dependencies, zero bundled model weights, zero shell execution over MCP, 14 deterministic format parsers, 9 safe stdio MCP tools, multi-language outlines and cross-file symbol lookup, auto-sharded inverted artifact index, and native Mongolian Cyrillic inflection + vowel-elision (*эгшиг гээгдэх ёс*) + 11-domain seed lexicon recall.
 
 ## Quick Setup for AI Agents
 
@@ -8,9 +8,10 @@
 2. Run `evkh detect` to inspect installed harnesses (`claude-code`, `antigravity`, `codex`, `omp`) and verified hook support.
 3. Run `evkh install <harness> --dry-run` and wait for user confirmation before writing config.
    - In `--scope user`, omit `--workspace` so `evkh mcp` and hooks follow each harness's active `cwd` across repositories.
-   - Ask before adding `--with-hooks` on `claude-code` (`updatedToolOutput`) or `antigravity` (`overwriteResult`, App >= 2.38.0 / CLI >= 1.5.21).
+   - Ask before adding `--with-hooks` on `claude-code` (`updatedToolOutput`, plus optional `--with-statusline` for live savings bar) or `antigravity` (`overwriteResult`, App >= 2.38.0 / CLI >= 1.5.21).
    - Never add hooks on `codex` (Codex rejects `updatedMCPToolOutput`; MCP stdio only).
-4. After confirmation, run `evkh install <harness>` (plus `--with-hooks` if approved), verify with `evkh doctor`, and optionally append the `evkh` rules snippet from [`./docs/agent-setup.md`](./docs/agent-setup.md) to `AGENTS.md` or `CLAUDE.md`.
+4. After confirmation, run `evkh install <harness>` (plus `--with-hooks` / `--with-statusline` if approved), verify with `evkh doctor`, and optionally append the `evkh` rules snippet from [`./docs/agent-setup.md`](./docs/agent-setup.md) to `AGENTS.md` or `CLAUDE.md`.
+5. Live token-savings visibility: every folded output includes a Line-1 `[evkh: <orig>→<out> chars (-X%, ~Y est. tok saved) | snap=...]` header, MCP tools emit `"report"` as key #1, Claude Code `PostToolUse` emits `systemMessage`, and users can run `evkh log`, `evkh watch`, `evkh statusline`, or `evkh dashboard`.
 
 ## MCP Tools (9 Safe Tools, Zero Shell Exec)
 

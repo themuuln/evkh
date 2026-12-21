@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
@@ -36,6 +36,7 @@ describe('harness adapters, detect, installer, uninstall, and doctor', () => {
     const codex = detected.find(d => d.id === 'codex')!;
     assert.equal(claude.hookField, 'updatedToolOutput');
     assert.equal(agy.hookField, 'overwriteResult');
+    assert.equal(agy.configPath, join(tmpHome, '.gemini', 'config', 'mcp_config.json'));
     assert.equal(agy.hookRewriteSupported, true);
     assert.equal(agy.lastUserInputSupported, true);
     assert.equal(codex.hookRewriteSupported, false);
@@ -66,6 +67,10 @@ describe('harness adapters, detect, installer, uninstall, and doctor', () => {
     // Claude Code: unknown schema & non-bash error bypass
     assert.equal((await processClaudeCodeHook({ tool_name: 'Read', tool_response: { weird: 123 } }, engine)).folded, false);
     assert.equal((await processClaudeCodeHook({ tool_name: 'Read', is_error: true, tool_response: big }, engine)).folded, false);
+
+    // Claude Code: secret path bypassed without caching
+    const ccSec = await processClaudeCodeHook({ tool_name: 'Read', tool_input: { file_path: '.env.local' }, tool_response: big }, engine);
+    assert.equal(ccSec.folded, false);
 
     // Antigravity: overwriteResult without lastUserInput (CLI 1.5.21 compat)
     const agy1 = await processAntigravityHook({ toolName: 'read_file', toolInput: { query: 'hookNeedleValue' }, toolResult: big }, engine);
@@ -102,18 +107,24 @@ describe('harness adapters, detect, installer, uninstall, and doctor', () => {
       withHooks: true,
     });
     assert.equal(inst.changed, true);
+    assert.equal(inst.settingsPath, join(tmpHome, '.claude', 'settings.json'));
     const afterInstall = JSON.parse(readFileSync(claudeCfg, 'utf8'));
     assert.equal(afterInstall.customKey, 42);
     assert.ok(afterInstall.mcpServers.other);
     assert.ok(afterInstall.mcpServers.evkh);
-    assert.ok(Array.isArray(afterInstall.hooks.PostToolUse));
+    assert.equal(afterInstall.hooks, undefined, 'hooks must live in settings.json, not .claude.json');
+    const afterSettings = JSON.parse(readFileSync(inst.settingsPath!, 'utf8'));
+    assert.ok(Array.isArray(afterSettings.hooks.PostToolUse));
+    assert.ok(Array.isArray(afterSettings.hooks.PreToolUse));
 
     const uninst = uninstallHarness({ harness: 'claude-code', targetDir: tmpHome });
     assert.equal(uninst.changed, true);
     const afterUninst = JSON.parse(readFileSync(claudeCfg, 'utf8'));
     assert.equal(afterUninst.mcpServers.evkh, undefined);
     assert.ok(afterUninst.mcpServers.other);
-    assert.equal(afterUninst.hooks.PostToolUse.length, 0);
+    const afterSettingsUninst = JSON.parse(readFileSync(inst.settingsPath!, 'utf8'));
+    assert.equal(afterSettingsUninst.hooks.PostToolUse.length, 0);
+    assert.equal(afterSettingsUninst.hooks.PreToolUse.length, 0);
 
     // Codex skips hooks with warning and uninstalls cleanly
     const codexInst = installHarness({
@@ -129,6 +140,26 @@ describe('harness adapters, detect, installer, uninstall, and doctor', () => {
     const codexUninst = uninstallHarness({ harness: 'codex', targetDir: tmpHome });
     assert.equal(codexUninst.changed, true);
     assert.doesNotMatch(readFileSync(codexInst.configPath, 'utf8'), /mcp_servers\.evkh/);
+
+    // Antigravity installs to .gemini/config/mcp_config.json and preserves existing servers
+    const agyCfg = join(tmpHome, '.gemini', 'config', 'mcp_config.json');
+    mkdirSync(join(tmpHome, '.gemini', 'config'), { recursive: true });
+    writeFileSync(agyCfg, JSON.stringify({ mcpServers: { other: { command: 'echo' } } }, null, 2));
+    const agyInst = installHarness({
+      harness: 'antigravity',
+      targetDir: tmpHome,
+      cliPath: '/abs/dist/cli.js',
+    });
+    assert.equal(agyInst.configPath, agyCfg);
+    assert.equal(agyInst.changed, true);
+    const agyAfter = JSON.parse(readFileSync(agyCfg, 'utf8'));
+    assert.ok(agyAfter.mcpServers.other);
+    assert.deepEqual(agyAfter.mcpServers.evkh.args, ['/abs/dist/cli.js', 'mcp']);
+    const agyUninst = uninstallHarness({ harness: 'antigravity', targetDir: tmpHome });
+    assert.equal(agyUninst.changed, true);
+    const agyAfterUninst = JSON.parse(readFileSync(agyCfg, 'utf8'));
+    assert.equal(agyAfterUninst.mcpServers.evkh, undefined);
+    assert.ok(agyAfterUninst.mcpServers.other);
 
     // Doctor passes cleanly in temp store
     const doc = runDoctor({ storeDir, homeDir: tmpHome, cliPath: join(process.cwd(), 'dist/cli.js') });
@@ -147,15 +178,18 @@ describe('harness adapters, detect, installer, uninstall, and doctor', () => {
         withHooks: true,
       });
       const userCfg = JSON.parse(readFileSync(userInst.configPath, 'utf8'));
+      const userSettings = JSON.parse(readFileSync(userInst.settingsPath!, 'utf8'));
       assert.deepEqual(userCfg.mcpServers.evkh.args, ['/abs/dist/cli.js', 'mcp']);
-      assert.doesNotMatch(JSON.stringify(userCfg.hooks), /--workspace/);
+      assert.equal(userCfg.hooks, undefined);
+      assert.doesNotMatch(JSON.stringify(userSettings.hooks), /--workspace/);
 
       const userUninst = uninstallHarness({ harness: 'claude-code', scope: 'user', targetDir: userHome });
       assert.equal(userUninst.changed, true);
       const afterUser = JSON.parse(readFileSync(userInst.configPath, 'utf8'));
+      const afterUserSettings = JSON.parse(readFileSync(userInst.settingsPath!, 'utf8'));
       assert.equal(afterUser.mcpServers.evkh, undefined);
-      assert.equal(afterUser.hooks.PreToolUse.length, 0);
-      assert.equal(afterUser.hooks.PostToolUse.length, 0);
+      assert.equal(afterUserSettings.hooks.PreToolUse.length, 0);
+      assert.equal(afterUserSettings.hooks.PostToolUse.length, 0);
 
       const projInst = installHarness({
         harness: 'claude-code',

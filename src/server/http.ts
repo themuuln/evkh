@@ -16,6 +16,8 @@ export function isLoopbackHost(host: string): boolean {
   );
 }
 
+const LOOPBACK_ORIGIN_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
+
 export interface HttpServerState {
   startedAt: number;
   requests: number;
@@ -109,6 +111,14 @@ export async function handleHttpRequest(
   const method = (req.method ?? 'GET').toUpperCase();
   const rawUrl = req.url ?? '/';
   const pathname = rawUrl.split('?')[0];
+
+  // Block cross-origin browser requests (CSRF / DNS-rebinding defense for local server).
+  const originHeader = req.headers?.origin;
+  const origin = Array.isArray(originHeader) ? originHeader[0] : originHeader;
+  if (typeof origin === 'string' && origin.trim() && !LOOPBACK_ORIGIN_RE.test(origin.trim())) {
+    writeJson(res, 403, { error: 'Forbidden cross-origin request.' });
+    return;
+  }
 
   if (pathname === '/health') {
     if (method !== 'GET') {
@@ -260,21 +270,33 @@ export async function handleHttpRequest(
       writeJson(res, 400, { error: 'Expected JSON object with string "text".' });
       return;
     }
-    const folded = await engine.processText(payload.text, {
-      query: typeof payload.query === 'string' ? payload.query : undefined,
-      tool: typeof payload.tool === 'string' ? payload.tool : undefined,
-      mode:
-        payload.mode === 'conservative' || payload.mode === 'balanced' || payload.mode === 'aggressive'
-          ? payload.mode
-          : undefined,
-      budget: typeof payload.budget === 'number' ? payload.budget : undefined,
-      exitCode: typeof payload.exit_code === 'number' ? payload.exit_code : undefined,
-      sourcePath: typeof payload.source_path === 'string' ? payload.source_path : undefined,
-      stablePrefixLines:
-        typeof payload.stable_prefix_lines === 'number' ? payload.stable_prefix_lines : undefined,
-    });
-    state.requests++;
-    writeJson(res, 200, folded);
+    try {
+      const folded = await state.semaphore.run(
+        () =>
+          engine.processText(payload.text as string, {
+            query: typeof payload.query === 'string' ? payload.query : undefined,
+            tool: typeof payload.tool === 'string' ? payload.tool : undefined,
+            mode:
+              payload.mode === 'conservative' || payload.mode === 'balanced' || payload.mode === 'aggressive'
+                ? payload.mode
+                : undefined,
+            budget: typeof payload.budget === 'number' ? payload.budget : undefined,
+            exitCode: typeof payload.exit_code === 'number' ? payload.exit_code : undefined,
+            sourcePath: typeof payload.source_path === 'string' ? payload.source_path : undefined,
+            stablePrefixLines:
+              typeof payload.stable_prefix_lines === 'number' ? payload.stable_prefix_lines : undefined,
+          }),
+        2000,
+      );
+      state.requests++;
+      writeJson(res, 200, folded);
+    } catch (err) {
+      if (err instanceof SemaphoreLimitError) {
+        writeJson(res, 429, { error: err.message });
+      } else {
+        writeJson(res, 500, { error: err instanceof Error ? err.message : 'Internal server error' });
+      }
+    }
     return;
   }
 

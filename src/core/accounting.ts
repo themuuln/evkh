@@ -1,11 +1,14 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { percentile } from './limits.ts';
+import { resolveSavingsTier } from './report.ts';
 import type {
   AccountingCategory,
   AccountingEvent,
   AccountingSummary,
   CategoryStats,
+  LifetimeSummary,
   RecoveryEvent,
 } from './types.ts';
 
@@ -198,4 +201,134 @@ export class AccountingLedger {
       note: 'Token counts are local script-aware estimates (not provider-billed usage). Actual savings subtract recovered bytes/tokens; hypothetical shadow/holdout savings are reported separately.',
     };
   }
+}
+
+function isFoldedCategory(cat: AccountingCategory): boolean {
+  return cat === 'scored' || cat === 'deterministic' || cat === 'lexical' || cat === 'incremental';
+}
+
+/**
+ * Read-only cross-workspace, cross-session aggregation of all recorded ledger.jsonl files.
+ * Adds zero overhead to the hot folding path.
+ */
+export function loadLifetimeSummary(storeDir?: string): LifetimeSummary {
+  const baseDir =
+    storeDir ||
+    process.env.EVKH_STORE_DIR ||
+    process.env.SPOTLIGHT_STORE_DIR ||
+    join(tmpdir(), 'evkh-store');
+
+  let totalCalls = 0;
+  let totalFolds = 0;
+  let originalChars = 0;
+  let outputChars = 0;
+  let originalTokens = 0;
+  let outputTokens = 0;
+  let recoveredChars = 0;
+  let recoveredTokens = 0;
+  let totalLinesCut = 0;
+  let firstEventAt: number | undefined;
+  let lastEventAt: number | undefined;
+  const workspaces = new Set<string>();
+  const sessions = new Set<string>();
+  const activeDayKeys = new Set<string>();
+
+  if (existsSync(baseDir)) {
+    let wsEntries: string[] = [];
+    try {
+      wsEntries = readdirSync(baseDir);
+    } catch {
+      wsEntries = [];
+    }
+    for (const wsId of wsEntries) {
+      const wsPath = join(baseDir, wsId);
+      let isDir = false;
+      try {
+        isDir = statSync(wsPath).isDirectory();
+      } catch {
+        continue;
+      }
+      if (!isDir) continue;
+      let sessEntries: string[] = [];
+      try {
+        sessEntries = readdirSync(wsPath);
+      } catch {
+        continue;
+      }
+      for (const sessId of sessEntries) {
+        const ledgerPath = join(wsPath, sessId, 'ledger.jsonl');
+        if (!existsSync(ledgerPath)) continue;
+        let content = '';
+        try {
+          content = readFileSync(ledgerPath, 'utf8');
+        } catch {
+          continue;
+        }
+        let sawEntry = false;
+        for (const line of content.split('\n')) {
+          if (!line.trim()) continue;
+          try {
+            const parsed = JSON.parse(line) as StoredLine;
+            if (parsed.kind === 'call' && parsed.event) {
+              const ev = parsed.event;
+              sawEntry = true;
+              totalCalls++;
+              if (isFoldedCategory(ev.category)) totalFolds++;
+              originalChars += ev.originalChars || 0;
+              outputChars += ev.outputChars || 0;
+              originalTokens += ev.estimatedOriginalTokens || 0;
+              outputTokens += ev.estimatedOutputTokens || 0;
+              if (typeof ev.cutLines === 'number' && ev.cutLines > 0) {
+                totalLinesCut += ev.cutLines;
+              }
+              if (typeof ev.timestamp === 'number' && Number.isFinite(ev.timestamp)) {
+                if (firstEventAt === undefined || ev.timestamp < firstEventAt) firstEventAt = ev.timestamp;
+                if (lastEventAt === undefined || ev.timestamp > lastEventAt) lastEventAt = ev.timestamp;
+                activeDayKeys.add(new Date(ev.timestamp).toISOString().slice(0, 10));
+              }
+            } else if (parsed.kind === 'recovery' && parsed.event) {
+              sawEntry = true;
+              recoveredChars += parsed.event.recoveredChars || 0;
+              recoveredTokens += parsed.event.estimatedRecoveredTokens || 0;
+            }
+          } catch {
+            // Skip malformed ledger line.
+          }
+        }
+        if (sawEntry) {
+          workspaces.add(wsId);
+          sessions.add(`${wsId}/${sessId}`);
+        }
+      }
+    }
+  }
+
+  const grossSavedChars = Math.max(0, originalChars - outputChars);
+  const netSavedChars = Math.max(0, grossSavedChars - recoveredChars);
+  const grossSavedTokens = Math.max(0, originalTokens - outputTokens);
+  const netSavedTokens = Math.max(0, grossSavedTokens - recoveredTokens);
+  const netReductionPct =
+    originalChars > 0 ? Number(((netSavedChars / originalChars) * 100).toFixed(2)) : 0;
+  const activeDays = activeDayKeys.size;
+  const avgDailyTokens = activeDays > 0 ? Math.round(netSavedTokens / activeDays) : netSavedTokens;
+  const projectedAnnualTokens = avgDailyTokens * 250;
+
+  return {
+    totalCalls,
+    totalFolds,
+    workspacesCount: workspaces.size,
+    sessionsCount: sessions.size,
+    netSavedTokens,
+    grossSavedTokens,
+    recoveredTokens,
+    netSavedChars,
+    totalLinesCut,
+    netReductionPct,
+    activeDays,
+    firstEventAt,
+    lastEventAt,
+    avgDailyTokens,
+    projectedAnnualTokens,
+    tier: resolveSavingsTier(netSavedTokens),
+  };
 }

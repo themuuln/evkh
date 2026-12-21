@@ -183,9 +183,15 @@ export const MCP_TOOLS: McpToolDef[] = [
 
 function toolJson(payload: unknown, isError = false) {
   return {
-    content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }],
+    content: [{ type: 'text', text: JSON.stringify(payload) }],
     isError,
   };
+}
+
+function withReportFirst<T extends { report?: string; trace?: unknown }>(payload: T): Omit<T, 'trace'> {
+  const { trace: _trace, report, ...rest } = payload;
+  if (!report) return rest as Omit<T, 'trace'>;
+  return { report, ...rest } as Omit<T, 'trace'>;
 }
 
 function asMode(value: unknown): FoldMode | undefined {
@@ -284,7 +290,7 @@ export class EvkhMcpServer {
             stablePrefixLines:
               typeof args.stable_prefix_lines === 'number' ? args.stable_prefix_lines : undefined,
           });
-          return toolJson(res);
+          return toolJson(withReportFirst(res));
         }
 
         case 'evkh_search': {
@@ -302,7 +308,7 @@ export class EvkhMcpServer {
             mode: asMode(args.mode),
             budget: typeof args.budget === 'number' ? args.budget : undefined,
           });
-          return toolJson(res);
+          return toolJson(withReportFirst(res));
         }
 
         case 'evkh_expand': {
@@ -345,7 +351,7 @@ export class EvkhMcpServer {
             stablePrefixLines:
               typeof args.stable_prefix_lines === 'number' ? args.stable_prefix_lines : undefined,
           });
-          return toolJson(res);
+          return toolJson(withReportFirst(res));
         }
 
         case 'evkh_stats':
@@ -371,7 +377,7 @@ export class EvkhMcpServer {
             query: typeof args.query === 'string' ? args.query : undefined,
             maxDepth: typeof args.max_depth === 'number' ? args.max_depth : undefined,
           });
-          return toolJson(res);
+          return toolJson(withReportFirst(res));
         }
 
         case 'evkh_symbol': {
@@ -392,7 +398,7 @@ export class EvkhMcpServer {
             maxBodyLines: typeof args.max_body_lines === 'number' ? args.max_body_lines : undefined,
             maxResults: typeof args.max_results === 'number' ? args.max_results : undefined,
           });
-          return toolJson(res);
+          return toolJson(withReportFirst(res));
         }
 
         default:

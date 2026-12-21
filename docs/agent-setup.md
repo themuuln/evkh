@@ -70,7 +70,7 @@ If you are an AI agent asked to install `evkh`, follow these exact steps:
 
    | Harness | `install` command | MCP stdio | `PreToolUse` / `PostToolUse` hooks |
    | --- | --- | --- | --- |
-   | `claude-code` | `evkh install claude-code` *(opt-in `--with-hooks`)* | Yes (`~/.claude.json` or `.mcp.json`) | Opt-in (`updatedToolOutput`) |
+   | `claude-code` | `evkh install claude-code` *(opt-in `--with-hooks`, `--with-statusline`)* | Yes (`~/.claude.json` or `.mcp.json`) | Opt-in in `~/.claude/settings.json` or `.claude/settings.json` (`updatedToolOutput` + `systemMessage` + live `statusLine`) |
    | `antigravity` | `evkh install antigravity` *(opt-in `--with-hooks`)* | Yes (`mcp_config.json`) | Opt-in (`overwriteResult`, App ≥ 2.38.0 / CLI ≥ 1.5.21) |
    | `codex` | `evkh install codex` | Yes (`~/.codex/config.toml`) | **No** (parser rejects `updatedMCPToolOutput`) |
    | `omp` | `evkh install omp` | Optional | Loopback HTTP (`http://127.0.0.1:8741/v1/spotlight`) + optional `OMP_SPOTLIGHT=1` |
@@ -100,7 +100,7 @@ Add this compact block to your project or user instructions so your agent actual
 
 | Component | Recommended placement | Why |
 | --- | --- | --- |
-| `evkh mcp` (9 stdio tools) | **Local** (same machine as your repo) | Direct root-jailed file access, ~5.8 ms deterministic p95, ~67 MiB RSS, zero open ports |
+| `evkh mcp` (9 stdio tools) | **Local** (same machine as your repo) | Direct root-jailed file access, ~5.6 ms deterministic p95, zero open ports |
 | `PreToolUse` / `PostToolUse` hooks | **Local** | Must intercept harness tool calls on the client machine |
 | Snapshot store & `search-index/` | **Local** | Mode `0o700`/`0o600` per workspace+session |
 | `evkh serve` HTTP scorer/folder | **Local or optional remote host** | Useful for OMP clients or offloading an optional neural reranker to a stronger desktop/server |

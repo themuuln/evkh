@@ -152,11 +152,17 @@ describe('CLI end-to-end', () => {
     assert.equal(fbJson.folded, true);
     assert.match(fbJson.output, /scorerFallbackNeedle/);
 
-    // bench JSON + --compare-external
+    // bench JSON + --compare-external (assert structural & safety invariants here;
+    // strict wall-clock latency/RSS gates are enforced by test/bench.test.ts and release:check).
     const bench = runCli(['bench', '--format', 'json', '--compare-external']);
-    assert.equal(bench.status, 0);
+    assert.ok(bench.stdout.trim().startsWith('{'), `expected JSON bench output, got stderr=${bench.stderr}`);
     const benchJson = JSON.parse(bench.stdout);
-    assert.equal(benchJson.allGatesPassed, true);
+    assert.equal(benchJson.strategies.length, 5);
+    assert.ok(Array.isArray(benchJson.gates));
+    const auto = benchJson.strategies.find((s: { strategy: string }) => s.strategy === 'evkh_auto');
+    assert.equal(auto.criticalDiagnosticRetentionPct, 100);
+    assert.equal(auto.exactRecoveryPct, 100);
+    assert.ok(auto.eligibleAvgReductionPct >= 50);
     assert.ok(benchJson.external && Array.isArray(benchJson.external.tools));
   });
 });

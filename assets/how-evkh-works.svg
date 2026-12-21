@@ -1,119 +1,123 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="How evkh folds context in four deterministic steps with SHA-256 recovery">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="How evkh folds context in four deterministic steps with exact SHA-256 recovery">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
     </style>
-    <radialGradient id="hwGlow" cx="85%" cy="30%" r="55%">
-      <stop offset="0%" stop-color="#1b2a3f" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#0b0e14" stop-opacity="0"/>
-    </radialGradient>
+    <pattern id="hwBayer" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#0d0e11"/>
+      <rect x="0" y="0" width="2" height="2" fill="#7f9cff" fill-opacity="0.32"/>
+      <rect x="4" y="4" width="2" height="2" fill="#7f9cff" fill-opacity="0.32"/>
+      <rect x="2" y="6" width="2" height="2" fill="#7f9cff" fill-opacity="0.16"/>
+      <rect x="6" y="2" width="2" height="2" fill="#7f9cff" fill-opacity="0.16"/>
+    </pattern>
     <marker id="hwArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#666b75"/>
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#828385"/>
     </marker>
-    <marker id="hwArrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#1ba6e0"/>
+    <marker id="hwArrowInk" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7f9cff"/>
     </marker>
   </defs>
 
-  <!-- Outer pitch-black frame -->
-  <rect x="0.5" y="0.5" width="1199" height="419" rx="16" fill="#05070a" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <!-- Dark stage -->
+  <rect x="0.5" y="0.5" width="1199" height="419" rx="20" fill="#09090b" stroke="#25262b" stroke-width="1"/>
 
-  <!-- Minimal editorial header -->
-  <text x="36" y="42" class="sans" font-size="20" font-weight="600" letter-spacing="-0.025em" fill="#f3f4f6">How evkh works</text>
-  <text x="1164" y="41" text-anchor="end" class="mono" font-size="11.5" fill="#666b75">CPU-bounded · 0 runtime deps · 0 bundled weights · 100% reversible</text>
+  <!-- Editorial Header -->
+  <text x="36" y="34" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#8c8c8e">ARCHITECTURE · 4-STEP PIPELINE</text>
+  <text x="36" y="60" class="sans" font-size="22" font-weight="600" letter-spacing="-0.025em" fill="#ededee">How evkh folds context</text>
+  <text x="1164" y="56" text-anchor="end" class="mono" font-size="11" fill="#828385">CPU-bounded · 0 runtime deps · 0 bundled weights</text>
 
-  <!-- Inline Tern-style flowchart container -->
-  <rect x="36" y="64" width="1128" height="320" rx="12" fill="#0b0e14" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <rect x="36" y="64" width="1128" height="320" rx="12" fill="url(#hwGlow)"/>
-  <text x="58" y="90" class="mono" font-size="11" fill="#666b75">evkh · 4-step pipeline</text>
-  <text x="1142" y="90" text-anchor="end" class="mono" font-size="11" fill="#666b75">single-threaded · deterministic fallback</text>
+  <!-- Recessed Panel -->
+  <rect x="36" y="80" width="1128" height="310" rx="16" fill="#0d0e11" stroke="#1c1d20" stroke-width="1"/>
+  <text x="58" y="106" class="mono" font-size="10" letter-spacing="0.12em" fill="#8c8c8e">SINGLE-THREADED · DETERMINISTIC FALLBACK</text>
+  <text x="1142" y="106" text-anchor="end" class="mono" font-size="10" letter-spacing="0.1em" fill="#828385">LOCAL-FIRST · DETERMINISTIC · REVERSIBLE</text>
 
   <!-- Node 01: Bypass & Diff -->
-  <rect x="58" y="108" width="246" height="196" rx="10" fill="#0f1218" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="76" y="134" class="mono" font-size="11" fill="#38b9da">01</text>
-  <text x="102" y="134" class="sans" font-size="14.5" font-weight="600" fill="#f3f4f6">Bypass &amp; Diff</text>
-  <line x1="76" y1="148" x2="286" y2="148" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
-  <g font-size="11.6">
-    <text x="76" y="174" class="sans" fill="#9ca3af">Short output</text>
-    <text x="286" y="174" text-anchor="end" class="mono" font-size="11" fill="#34c174">0.28 ms</text>
-    <text x="76" y="198" class="sans" fill="#9ca3af">Already folded</text>
-    <text x="286" y="198" text-anchor="end" class="mono" font-size="11" fill="#666b75">skip</text>
-    <text x="76" y="222" class="sans" fill="#9ca3af">Reread file</text>
-    <text x="286" y="222" text-anchor="end" class="mono" font-size="11" fill="#e5e7eb">LCS diff</text>
-    <text x="76" y="246" class="sans" fill="#9ca3af">Unchanged</text>
-    <text x="286" y="246" text-anchor="end" class="mono" font-size="11" fill="#666b75">marker</text>
+  <rect x="58" y="120" width="246" height="192" rx="12" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <line x1="70" y1="120.8" x2="292" y2="120.8" stroke="#ffffff" stroke-opacity="0.08" stroke-width="0.8"/>
+  <text x="76" y="146" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#a3b6ff">01 · BYPASS &amp; DIFF</text>
+  <line x1="76" y1="158" x2="286" y2="158" stroke="#1c1d20" stroke-width="1"/>
+  <g font-size="11.5">
+    <text x="76" y="182" class="sans" fill="#a8a8aa">Short output</text>
+    <text x="286" y="182" text-anchor="end" class="mono" font-size="10.8" fill="#4cc38a">0.01 ms</text>
+    <text x="76" y="206" class="sans" fill="#a8a8aa">Already folded</text>
+    <text x="286" y="206" text-anchor="end" class="mono" font-size="10.8" fill="#828385">skip</text>
+    <text x="76" y="230" class="sans" fill="#a8a8aa">Reread file</text>
+    <text x="286" y="230" text-anchor="end" class="mono" font-size="10.8" fill="#ededee">LCS diff</text>
+    <text x="76" y="254" class="sans" fill="#a8a8aa">Unchanged</text>
+    <text x="286" y="254" text-anchor="end" class="mono" font-size="10.8" fill="#828385">marker</text>
   </g>
-  <text x="76" y="284" class="mono" font-size="10.5" fill="#666b75">non-bash errors kept verbatim</text>
+  <text x="76" y="292" class="mono" font-size="10" fill="#828385">non-bash errors kept verbatim</text>
 
   <!-- Arrow 01 -> 02 -->
-  <line x1="304" y1="206" x2="334" y2="206" stroke="#666b75" stroke-width="1.3" marker-end="url(#hwArrow)"/>
+  <line x1="304" y1="216" x2="334" y2="216" stroke="#828385" stroke-width="1.3" marker-end="url(#hwArrow)"/>
 
   <!-- Node 02: 14 Parsers -->
-  <rect x="338" y="108" width="246" height="196" rx="10" fill="#0f1218" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="356" y="134" class="mono" font-size="11" fill="#d69b45">02</text>
-  <text x="382" y="134" class="sans" font-size="14.5" font-weight="600" fill="#f3f4f6">14 Parsers</text>
-  <line x1="356" y1="148" x2="566" y2="148" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
-  <g class="mono" font-size="11.2" fill="#e5e7eb">
-    <text x="356" y="174">test</text>
-    <text x="430" y="174">build</text>
-    <text x="506" y="174">git</text>
+  <rect x="338" y="120" width="246" height="192" rx="12" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <line x1="350" y1="120.8" x2="572" y2="120.8" stroke="#ffffff" stroke-opacity="0.08" stroke-width="0.8"/>
+  <text x="356" y="146" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#f2b544">02 · 14 PARSERS</text>
+  <line x1="356" y1="158" x2="566" y2="158" stroke="#1c1d20" stroke-width="1"/>
+  <g class="mono" font-size="11.2" fill="#d4d4d5">
+    <text x="356" y="182">test</text>
+    <text x="430" y="182">build</text>
+    <text x="506" y="182">git</text>
 
-    <text x="356" y="196">pkg</text>
-    <text x="430" y="196">docker</text>
-    <text x="506" y="196">k8s</text>
+    <text x="356" y="204">pkg</text>
+    <text x="430" y="204">docker</text>
+    <text x="506" y="204">k8s</text>
 
-    <text x="356" y="218">terraform</text>
-    <text x="462" y="218">gh</text>
-    <text x="506" y="218">sql</text>
+    <text x="356" y="226">terraform</text>
+    <text x="462" y="226">gh</text>
+    <text x="506" y="226">sql</text>
 
-    <text x="356" y="240">cloud</text>
-    <text x="430" y="240">diff</text>
-    <text x="506" y="240">log</text>
+    <text x="356" y="248">cloud</text>
+    <text x="430" y="248">diff</text>
+    <text x="506" y="248">log</text>
 
-    <text x="356" y="262">json</text>
-    <text x="430" y="262">markdown</text>
+    <text x="356" y="270">json</text>
+    <text x="430" y="270">markdown</text>
   </g>
-  <text x="356" y="284" class="mono" font-size="10.5" fill="#d69b45">5.9 ms det p95 · 100% errors</text>
+  <text x="356" y="292" class="mono" font-size="10" fill="#f2b544">6.8 ms det p95 · 100% errors</text>
 
   <!-- Arrow 02 -> 03 -->
-  <line x1="584" y1="206" x2="614" y2="206" stroke="#666b75" stroke-width="1.3" marker-end="url(#hwArrow)"/>
+  <line x1="584" y1="216" x2="614" y2="216" stroke="#828385" stroke-width="1.3" marker-end="url(#hwArrow)"/>
 
   <!-- Node 03: BM25 + Concepts -->
-  <rect x="618" y="108" width="246" height="196" rx="10" fill="#0f1218" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="636" y="134" class="mono" font-size="11" fill="#7aa2ff">03</text>
-  <text x="662" y="134" class="sans" font-size="14.5" font-weight="600" fill="#f3f4f6">BM25 + Concepts</text>
-  <line x1="636" y1="148" x2="846" y2="148" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
-  <g font-size="11.5">
-    <text x="636" y="174" class="sans" fill="#9ca3af">Exact IDs, paths &amp; exit codes</text>
-    <text x="636" y="196" class="sans" fill="#9ca3af">Brace / Python scope closure</text>
-    <text x="636" y="224" class="mono" font-size="10.9" fill="#7aa2ff">төлбөр → төлбөрийн</text>
-    <text x="636" y="246" class="mono" font-size="10.9" fill="#7aa2ff">санах ой → OOMKilled</text>
-    <text x="636" y="264" class="mono" font-size="10" fill="#666b75">MN / EN / CJK / Arabic / Devanagari</text>
+  <rect x="618" y="120" width="246" height="192" rx="12" fill="#111214" stroke="#1c1d20" stroke-width="1"/>
+  <line x1="630" y1="120.8" x2="852" y2="120.8" stroke="#ffffff" stroke-opacity="0.08" stroke-width="0.8"/>
+  <text x="636" y="146" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#a3b6ff">03 · BM25 + CONCEPTS</text>
+  <line x1="636" y1="158" x2="846" y2="158" stroke="#1c1d20" stroke-width="1"/>
+  <g font-size="11.4">
+    <text x="636" y="182" class="sans" fill="#a8a8aa">Exact IDs, paths &amp; exit codes</text>
+    <text x="636" y="204" class="sans" fill="#a8a8aa">Brace / Python scope closure</text>
+    <text x="636" y="232" class="mono" font-size="10.8" fill="#a3b6ff">төлбөр → төлбөрийн</text>
+    <text x="636" y="254" class="mono" font-size="10.8" fill="#a3b6ff">санах ой → OOMKilled</text>
+    <text x="636" y="272" class="mono" font-size="9.6" fill="#828385">MN / EN / CJK / Arabic / Devanagari</text>
   </g>
-  <text x="636" y="284" class="mono" font-size="10.5" fill="#666b75">optional HTTP rerank fallback</text>
+  <text x="636" y="292" class="mono" font-size="10" fill="#828385">optional HTTP rerank fallback</text>
 
   <!-- Arrow 03 -> 04 -->
-  <line x1="864" y1="206" x2="894" y2="206" stroke="#666b75" stroke-width="1.3" marker-end="url(#hwArrow)"/>
+  <line x1="864" y1="216" x2="894" y2="216" stroke="#828385" stroke-width="1.3" marker-end="url(#hwArrow)"/>
 
-  <!-- Node 04: SHA-256 Store (focused ring) -->
-  <rect x="898" y="108" width="244" height="196" rx="10" fill="#0f1218" stroke="#1ba6e0" stroke-opacity="0.48" stroke-width="1"/>
-  <text x="916" y="134" class="mono" font-size="11" fill="#34c174">04</text>
-  <text x="942" y="134" class="sans" font-size="14.5" font-weight="600" fill="#f3f4f6">SHA-256 Store</text>
-  <line x1="916" y1="148" x2="1124" y2="148" stroke="#ffffff" stroke-opacity="0.07" stroke-width="1"/>
-  <g font-size="11.5">
-    <text x="916" y="174" class="sans" fill="#9ca3af">Immutable private blob</text>
-    <text x="1124" y="174" text-anchor="end" class="mono" font-size="10.8" fill="#e5e7eb">0o600</text>
-    <text x="916" y="198" class="sans" fill="#9ca3af">16 FNV-1a shards</text>
-    <text x="1124" y="198" text-anchor="end" class="mono" font-size="10.8" fill="#38b9da">≥16 docs</text>
-    <text x="916" y="222" class="sans" fill="#9ca3af">Secrets blocked on disk</text>
+  <!-- Node 04: SHA-256 Store (cyanotype top accent edge + subtle Bayer strip) -->
+  <rect x="898" y="120" width="244" height="192" rx="12" fill="#111214" stroke="#36383e" stroke-width="1"/>
+  <rect x="910" y="120" width="220" height="2" rx="1" fill="#7f9cff"/>
+  <rect x="899" y="122" width="242" height="14" rx="2" fill="url(#hwBayer)" opacity="0.65"/>
+  <text x="916" y="148" class="mono" font-size="10.5" letter-spacing="0.12em" fill="#4cc38a">04 · SHA-256 STORE</text>
+  <line x1="916" y1="158" x2="1124" y2="158" stroke="#1c1d20" stroke-width="1"/>
+  <g font-size="11.4">
+    <text x="916" y="182" class="sans" fill="#a8a8aa">Immutable private blob</text>
+    <text x="1124" y="182" text-anchor="end" class="mono" font-size="10.6" fill="#ededee">0o600</text>
+    <text x="916" y="206" class="sans" fill="#a8a8aa">16 FNV-1a shards</text>
+    <text x="1124" y="206" text-anchor="end" class="mono" font-size="10.6" fill="#a3b6ff">≥16 docs</text>
+    <text x="916" y="230" class="sans" fill="#a8a8aa">Secrets blocked on disk</text>
   </g>
-  <rect x="916" y="236" width="208" height="26" rx="5" fill="#090c11" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
-  <text x="1020" y="253" text-anchor="middle" class="mono" font-size="10.6" fill="#34c174">[evkh: snapshot=a1b2c3d4]</text>
-  <text x="916" y="284" class="mono" font-size="10.5" fill="#666b75">120 snapshots &lt;20ms search</text>
+  <rect x="916" y="242" width="208" height="26" rx="6" fill="#17181b" stroke="#25262b" stroke-width="0.9"/>
+  <text x="1020" y="259" text-anchor="middle" class="mono" font-size="10.1" fill="#4cc38a">★ saved ~425 est. toks (−87%)</text>
+  <text x="916" y="292" class="mono" font-size="10" fill="#828385">120 snapshots &lt;20ms search</text>
 
-  <!-- Single #1ba6e0 return wire for reversible recovery -->
-  <path d="M 1020 304 L 1020 342 Q 1020 350 1012 350 L 189 350 Q 181 350 181 342 L 181 309" fill="none" stroke="#1ba6e0" stroke-opacity="0.65" stroke-width="1.4" marker-end="url(#hwArrowBlue)"/>
-  <rect x="248" y="336" width="704" height="28" rx="6" fill="#0b0e14" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
-  <text x="600" y="354" text-anchor="middle" class="mono" font-size="10.8" fill="#8b92a1"><tspan fill="#38b9da">evkh_expand(id, start, end)</tspan> · <tspan fill="#38b9da">evkh_search_artifacts(query)</tspan> → verbatim lines (SHA-256 verified)</text>
+  <!-- Single cyanotype return wire for reversible recovery -->
+  <path d="M 1020 312 L 1020 348 Q 1020 356 1012 356 L 189 356 Q 181 356 181 348 L 181 317" fill="none" stroke="#7f9cff" stroke-opacity="0.72" stroke-width="1.4" marker-end="url(#hwArrowInk)"/>
+  <rect x="240" y="342" width="720" height="28" rx="8" fill="#111214" stroke="#25262b" stroke-width="1"/>
+  <text x="600" y="360" text-anchor="middle" class="mono" font-size="10.8" fill="#8c8c8e"><tspan fill="#a3b6ff">evkh_expand(id, start, end)</tspan> · <tspan fill="#a3b6ff">evkh_search_artifacts(query)</tspan> → verbatim lines (SHA-256 verified)</text>
 </svg>

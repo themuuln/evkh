@@ -106,7 +106,7 @@ function runCmd(cmd, args, opts = {}) {
 
 // 7. Relative markdown link check.
 {
-  const docFiles = ['README.md', 'AGENTS.md', 'llms.txt', 'llms-full.txt', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md'];
+  const docFiles = ['README.md', 'README.mn.md', 'AGENTS.md', 'llms.txt', 'llms-full.txt', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md'];
   const docsDir = join(rootDir, 'docs');
   if (existsSync(docsDir)) {
     for (const f of readdirSync(docsDir)) {
@@ -134,10 +134,14 @@ function runCmd(cmd, args, opts = {}) {
 
 // 8. Privacy & hygiene scan.
 {
-  const scanFiles = ['README.md', 'AGENTS.md', 'llms.txt', 'llms-full.txt', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'package.json'];
+  const scanFiles = ['README.md', 'README.mn.md', 'AGENTS.md', 'llms.txt', 'llms-full.txt', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'package.json'];
   const docsDir = join(rootDir, 'docs');
   if (existsSync(docsDir)) {
     for (const f of readdirSync(docsDir)) if (f.endsWith('.md')) scanFiles.push(join('docs', f));
+  }
+  const assetsDir = join(rootDir, 'assets');
+  if (existsSync(assetsDir)) {
+    for (const f of readdirSync(assetsDir)) if (f.endsWith('.svg')) scanFiles.push(join('assets', f));
   }
   const walkSrc = dir => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

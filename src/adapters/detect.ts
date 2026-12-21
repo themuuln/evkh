@@ -27,8 +27,9 @@ export interface DetectProbes {
 }
 
 function defaultWhich(bin: string): string | undefined {
-  const res = spawnSync('which', [bin], { encoding: 'utf8', timeout: 2000 });
-  if (res.status === 0 && res.stdout.trim()) return res.stdout.trim().split('\n')[0];
+  const cmd = process.platform === 'win32' ? 'where' : 'which';
+  const res = spawnSync(cmd, [bin], { encoding: 'utf8', timeout: 2000 });
+  if (res.status === 0 && res.stdout.trim()) return res.stdout.trim().split(/\r?\n/)[0];
   return undefined;
 }
 
@@ -64,7 +65,7 @@ export function detectHarnesses(probes: DetectProbes = {}): HarnessDetection[] {
   const claudeBin = which('claude');
   const claudeCfg = join(home, '.claude.json');
   const agyBin = which('agy');
-  const agyCfg = join(home, '.gemini', 'antigravity-cli', 'mcp_config.json');
+  const agyCfg = join(home, '.gemini', 'config', 'mcp_config.json');
   const agyVer = agyBin ? readVersion(agyBin) : undefined;
   const agyHookOk = agyVer ? compareSemver(agyVer, '1.5.21') >= 0 : false;
   const agyIntentOk = agyVer ? compareSemver(agyVer, '1.5.22') >= 0 : false;
@@ -94,7 +95,12 @@ export function detectHarnesses(probes: DetectProbes = {}): HarnessDetection[] {
     {
       id: 'antigravity',
       name: 'Google Antigravity',
-      installed: Boolean(agyBin || existsSync(agyCfg) || existsSync(join(home, '.gemini', 'antigravity-cli'))),
+      installed: Boolean(
+        agyBin ||
+          existsSync(agyCfg) ||
+          existsSync(join(home, '.gemini', 'config')) ||
+          existsSync(join(home, '.gemini', 'antigravity-cli')),
+      ),
       binary: agyBin,
       version: agyVer,
       configPath: agyCfg,

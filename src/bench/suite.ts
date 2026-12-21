@@ -199,9 +199,10 @@ async function runFixtureForStrategy(
 
   // Verify 100% exact SHA-256 recovery on omitted ranges when engine snapshot exists.
   const eng = (cold.value as { engine?: EvkhEngine }).engine;
-  if (eng && snapshotId && omittedRanges.length > 0) {
-    const sourceLines = fixture.text.split('\n');
-    for (const range of omittedRanges) {
+  if (eng && snapshotId && (omittedRanges.length > 0 || output !== diagTargetText)) {
+    const sourceLines = diagTargetText.split('\n');
+    const rangesToVerify = omittedRanges.length > 0 ? omittedRanges : [{ start: 1, end: Math.min(sourceLines.length, 10) }];
+    for (const range of rangesToVerify) {
       const exp = eng.expand(snapshotId, range.start, range.end);
       const expected = sourceLines.slice(range.start - 1, range.end).join('\n');
       if (!exp.ok || exp.text !== expected) {
@@ -213,17 +214,13 @@ async function runFixtureForStrategy(
     exactRecoveryVerified = omittedRanges.length === 0 && !output.includes('[omitted output lines ');
   }
 
-  // Warm pass measurement (median of 3 runs for evkh_auto removes single-sample GC/OS spikes while keeping gates strict).
-  if (strategy === 'evkh_auto') {
-    const warmSamples: number[] = [];
-    for (let w = 0; w < 3; w++) {
-      warmSamples.push((await measureExecution(execOnce)).latencyMs);
-    }
-    warmSamples.sort((a, b) => a - b);
-    warmLatencyMs = warmSamples[1];
-  } else {
-    warmLatencyMs = (await measureExecution(execOnce)).latencyMs;
+  // Symmetric warm pass measurement (median of 3 runs for EVERY strategy).
+  const warmSamples: number[] = [];
+  for (let w = 0; w < 3; w++) {
+    warmSamples.push((await measureExecution(execOnce)).latencyMs);
   }
+  warmSamples.sort((a, b) => a - b);
+  warmLatencyMs = warmSamples[1];
   preparedEngine?.scorer.clearCache();
 
   const diagnosticsKept = fixture.criticalDiagnostics.filter(d => output.includes(d)).length;
@@ -430,7 +427,8 @@ export function formatBenchmarkMarkdown(report: BenchmarkReport): string {
     lines.push(`| ${g.name} | ${g.target} | ${g.observed} | ${g.passed ? 'PASS' : 'FAIL'} |`);
   }
   lines.push('');
-  lines.push(`*Modeled cost is an illustrative estimate using script-aware local token estimates ($3/MTok uncached, 50% cache hit at 10% rate), NOT billed provider usage.`);
+  lines.push(`*Modeled cost is an illustrative estimate using script-aware local token estimates (~1.5 chars/tok CJK, ~1.8 chars/tok Cyrillic, ~4 chars/tok other; $3/MTok uncached, 50% cache hit at 10% rate), NOT billed provider usage.`);
+  lines.push(`*Note: \`evkh_hybrid_sim\` is an in-process oracle score-blending ceiling (peeks at ground-truth needles to measure blending overhead), NOT a real neural model's accuracy.`);
   lines.push('');
   lines.push(report.competitorsNote);
   return lines.join('\n');

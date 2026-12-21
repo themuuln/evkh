@@ -1,9 +1,10 @@
 import { morphMatchScore, splitWords } from './tokenizer.ts';
 
 /**
- * Clean-room, zero-dependency engineering concept clusters supporting
- * EN↔EN paraphrases and Mongolian Cyrillic↔EN (+ key CJK) cross-lingual recall.
- * No third-party model weights or datasets are bundled.
+ * Compact 11-domain clean-room engineering seed lexicon supporting EN↔EN
+ * paraphrases and Mongolian Cyrillic↔EN (+ key CJK) cross-lingual recall.
+ * Deterministic and zero-weight; pair with an optional local neural reranker
+ * (`EVKH_SCORER_URL` / `scripts/rerank_worker.py`) for open-vocabulary recall.
  */
 export const CONCEPT_CLUSTERS: ReadonlyArray<readonly string[]> = [
   [

@@ -1,19 +1,22 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ArtifactIndex } from './index-store.ts';
-import type { ContentType, ExpandResult, SnapshotMeta } from './types.ts';
+import type { ContentType, ExpandResult, FoldTrace, SnapshotMeta } from './types.ts';
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const DEFAULT_MAX_ENTRIES = 200;
@@ -65,6 +68,13 @@ function atomicWriteJson(filePath: string, data: unknown): void {
   writeFileSync(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
   renameSync(tmpPath, filePath);
 }
+
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+const LOCK_TIMEOUT_MS = 500;
+const LOCK_STALE_MS = 5000;
 
 export class SnapshotStore {
   readonly baseDir: string;
@@ -160,11 +170,48 @@ export class SnapshotStore {
     return join(this.blobsDir, `${id}.blob`);
   }
 
+  private tracePath(id: string): string {
+    if (!/^[a-f0-9]{12,64}$/.test(id)) {
+      throw new Error(`Invalid snapshot id: ${id}`);
+    }
+    return join(this.blobsDir, `${id}.trace.json`);
+  }
+
   private removeBlobQuietly(id: string): void {
     try {
       unlinkSync(this.blobPath(id));
     } catch {
       // Already removed.
+    }
+    try {
+      unlinkSync(this.tracePath(id));
+    } catch {
+      // No trace sidecar or already removed.
+    }
+  }
+
+  saveTrace(snapshotId: string, trace: FoldTrace): void {
+    try {
+      const target = this.tracePath(snapshotId);
+      const tmpPath = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+      writeFileSync(tmpPath, JSON.stringify(trace), { encoding: 'utf8', mode: 0o600 });
+      renameSync(tmpPath, target);
+    } catch {
+      // Trace sidecars are best-effort UI metadata; never break folding.
+    }
+  }
+
+  readTrace(snapshotId: string): FoldTrace | undefined {
+    try {
+      const target = this.tracePath(snapshotId);
+      if (!existsSync(target)) return undefined;
+      const parsed = JSON.parse(readFileSync(target, 'utf8')) as FoldTrace;
+      if (parsed && parsed.version === 1 && parsed.snapshotId === snapshotId && typeof parsed.reasons === 'string') {
+        return parsed;
+      }
+      return undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -221,10 +268,63 @@ export class SnapshotStore {
     return removed;
   }
 
+  private withIndexLock<T>(fn: () => T): T {
+    this.ensureDirs();
+    const lockPath = join(this.sessionDir, 'index.lock');
+    const deadline = Date.now() + LOCK_TIMEOUT_MS;
+    let fd: number | undefined;
+    while (fd === undefined) {
+      try {
+        fd = openSync(lockPath, 'wx', 0o600);
+        break;
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        if (code !== 'EEXIST') break;
+        try {
+          const st = statSync(lockPath);
+          if (Date.now() - st.mtimeMs > LOCK_STALE_MS) {
+            unlinkSync(lockPath);
+            continue;
+          }
+        } catch {
+          continue;
+        }
+        if (Date.now() >= deadline) break;
+        sleepSync(5);
+      }
+    }
+    try {
+      return fn();
+    } finally {
+      if (fd !== undefined) {
+        try { closeSync(fd); } catch { /* ignore */ }
+        try { unlinkSync(lockPath); } catch { /* ignore */ }
+      }
+    }
+  }
+
   save(input: SaveSnapshotInput): SnapshotMeta {
+    // Fast read-only dedup path avoids creating/unlinking index.lock on repeated identical saves.
+    const now = Date.now();
+    const digest = sha256Hex(input.text);
+    const fastIndex = this.loadIndex();
+    const fastHit = fastIndex.entries.find(
+      e => e.digest === digest && e.sourcePath === input.sourcePath && e.expiresAt > now,
+    );
+    if (fastHit && existsSync(this.blobPath(fastHit.id))) {
+      const mtimeUnchanged = input.sourceMtimeMs === undefined || fastHit.sourceMtimeMs === input.sourceMtimeMs;
+      const needsToolPromotion = input.tool === 'read' && fastHit.tool !== 'read';
+      if (!needsToolPromotion && now - fastHit.lastAccessedAt < 1000 && mtimeUnchanged) {
+        return fastHit;
+      }
+    }
+    return this.withIndexLock(() => this.saveUnlocked(input, digest));
+  }
+
+  private saveUnlocked(input: SaveSnapshotInput, precomputedDigest?: string): SnapshotMeta {
     const now = Date.now();
     const index = this.loadIndex();
-    const digest = sha256Hex(input.text);
+    const digest = precomputedDigest ?? sha256Hex(input.text);
     const buf = Buffer.from(input.text, 'utf8');
     const lineCount = input.text ? input.text.split('\n').length : 0;
 
@@ -237,9 +337,13 @@ export class SnapshotStore {
     );
     if (existing && existsSync(this.blobPath(existing.id))) {
       const mtimeUnchanged = input.sourceMtimeMs === undefined || existing.sourceMtimeMs === input.sourceMtimeMs;
-      if (now - existing.lastAccessedAt < 1000 && mtimeUnchanged) {
+      // Promote non-read snapshots (e.g. outline/symbol) to 'read' once an actual read occurs,
+      // so subsequent readFile calls correctly detect unchanged/diff without duplicating blobs.
+      const needsToolPromotion = input.tool === 'read' && existing.tool !== 'read';
+      if (!needsToolPromotion && now - existing.lastAccessedAt < 1000 && mtimeUnchanged) {
         return existing;
       }
+      if (needsToolPromotion) existing.tool = 'read';
       existing.lastAccessedAt = now;
       existing.expiresAt = now + this.ttlMs;
       if (input.sourceMtimeMs !== undefined) existing.sourceMtimeMs = input.sourceMtimeMs;
@@ -297,11 +401,20 @@ export class SnapshotStore {
     return { meta, text };
   }
 
-  findLatestBySourcePath(canonicalPath: string): { meta: SnapshotMeta; text: string } | undefined {
+  findLatestBySourcePath(
+    canonicalPath: string,
+    options?: { tools?: string[] },
+  ): { meta: SnapshotMeta; text: string } | undefined {
     const now = Date.now();
     const index = this.loadIndex();
+    const toolFilter = options?.tools?.length ? new Set(options.tools) : undefined;
     const matches = index.entries
-      .filter(e => e.sourcePath === canonicalPath && e.expiresAt > now)
+      .filter(
+        e =>
+          e.sourcePath === canonicalPath &&
+          e.expiresAt > now &&
+          (!toolFilter || (e.tool !== undefined && toolFilter.has(e.tool))),
+      )
       .sort((a, b) => b.createdAt - a.createdAt);
     for (const meta of matches) {
       const p = this.blobPath(meta.id);
@@ -454,7 +567,14 @@ export class SnapshotStore {
     }
 
     meta.lastAccessedAt = now;
-    this.saveIndex(index);
+    this.withIndexLock(() => {
+      const fresh = this.loadIndex();
+      const target = fresh.entries.find(e => e.id === meta.id);
+      if (target) {
+        target.lastAccessedAt = now;
+        this.saveIndex(fresh);
+      }
+    });
 
     const lines = text.split('\n');
     const slice = lines.slice(startLine - 1, endLine).join('\n');
@@ -483,35 +603,41 @@ export class SnapshotStore {
   }
 
   delete(snapshotId: string): boolean {
-    const index = this.loadIndex();
-    const idx = index.entries.findIndex(e => e.id === snapshotId);
-    if (idx === -1) return false;
-    this.removeBlobQuietly(snapshotId);
-    this.searchIndex.remove(snapshotId);
-    index.entries.splice(idx, 1);
-    index.tombstones[snapshotId] = Date.now();
-    this.saveIndex(index);
-    return true;
+    return this.withIndexLock(() => {
+      const index = this.loadIndex();
+      const idx = index.entries.findIndex(e => e.id === snapshotId);
+      if (idx === -1) return false;
+      this.removeBlobQuietly(snapshotId);
+      this.searchIndex.remove(snapshotId);
+      index.entries.splice(idx, 1);
+      index.tombstones[snapshotId] = Date.now();
+      this.saveIndex(index);
+      return true;
+    });
   }
 
   prune(): number {
-    const index = this.loadIndex();
-    const removed = this.pruneIndex(index, Date.now());
-    this.saveIndex(index);
-    return removed;
+    return this.withIndexLock(() => {
+      const index = this.loadIndex();
+      const removed = this.pruneIndex(index, Date.now());
+      this.saveIndex(index);
+      return removed;
+    });
   }
 
   clearSession(): number {
-    const index = this.loadIndex();
-    const count = index.entries.length;
-    for (const meta of index.entries) {
-      this.removeBlobQuietly(meta.id);
-      index.tombstones[meta.id] = Date.now();
-    }
-    index.entries = [];
-    this.saveIndex(index);
-    this.searchIndex.clear();
-    return count;
+    return this.withIndexLock(() => {
+      const index = this.loadIndex();
+      const count = index.entries.length;
+      for (const meta of index.entries) {
+        this.removeBlobQuietly(meta.id);
+        index.tombstones[meta.id] = Date.now();
+      }
+      index.entries = [];
+      this.saveIndex(index);
+      this.searchIndex.clear();
+      return count;
+    });
   }
 
   purgeWorkspace(): void {

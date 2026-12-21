@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { fold, foldDetailed } from '../src/core/fold.ts';
+import { estimateTokens, morphMatchScore } from '../src/core/tokenizer.ts';
 
 describe('fold & foldDetailed', () => {
   it('preserves diagnostic chains, exit status, and truncation notices', () => {
@@ -159,5 +160,32 @@ describe('fold & foldDetailed', () => {
     assert.equal(fold('short\ntext', 'query', 'read', 'balanced'), undefined);
     const lines = Array.from({ length: 40 }, (_, i) => `plain line ${i}`);
     assert.equal(fold(lines.join('\n'), 'nonexistenttokenxyz', 'read', 'balanced'), undefined);
+  });
+
+  it('folds source files that contain [evkh: string literals inside the body (anchored header check)', () => {
+    const lines = Array.from({ length: 120 }, (_, i) => `export const filler_${i} = ${i};`);
+    lines[60] = 'export const hdr = `[evkh: exit=${code}]`; // targetMarker';
+    const res = foldDetailed(lines.join('\n'), { query: 'targetMarker', tool: 'read', mode: 'balanced' });
+    assert.equal(res.folded, true);
+    assert.match(res.output, /targetMarker/);
+  });
+
+  it('matches Mongolian vowel-elision inflections, filters stopwords, and estimates Cyrillic BPE density', () => {
+    assert.ok(morphMatchScore('ажил', 'ажлын') >= 0.75);
+    assert.ok(morphMatchScore('мэдээлэл', 'мэдээллийн') >= 0.75);
+    assert.ok(morphMatchScore('газар', 'газрын') >= 0.75);
+    assert.ok(morphMatchScore('өдөр', 'өдрийн') >= 0.75);
+    assert.ok(morphMatchScore('утас', 'утсаар') >= 0.75);
+    assert.ok(estimateTokens('төлбөрийн баталгаажуулалт') > estimateTokens('tolboriin batalgaajuulalt'));
+
+    const lines = Array.from({ length: 100 }, (_, i) => `Системийн бичлэг ${i} хэвийн байна`);
+    lines[55] = 'Алдаа: өдрийн ажлын мэдээллийн сангийн хүсэлт амжилтгүй';
+    const res = foldDetailed(lines.join('\n'), {
+      query: 'ажил мэдээлэл байна',
+      tool: 'read',
+      mode: 'balanced',
+    });
+    assert.equal(res.folded, true);
+    assert.match(res.output, /ажлын мэдээллийн/);
   });
 });

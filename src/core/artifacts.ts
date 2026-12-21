@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { scoreLinesLexical } from './scorer.ts';
+import { compileSafeRegExp } from './security.ts';
 import { sha256Hex, type SnapshotStore } from './store.ts';
 import type { ArtifactSearchHit, ArtifactSearchResult } from './types.ts';
 
@@ -47,7 +48,7 @@ export function searchArtifacts(
   let pattern: RegExp | undefined;
   if (options.regex) {
     try {
-      pattern = new RegExp(query, options.caseSensitive ? '' : 'i');
+      pattern = compileSafeRegExp(query, options.caseSensitive ? '' : 'i');
     } catch (err) {
       return {
         query,

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Advisory)
+    url: https://github.com/themuuln/evkh/security/advisories/new
+    about: Please report security issues privately — never in a public issue.
+  - name: Documentation & Setup Playbook
+    url: https://github.com/themuuln/evkh/blob/main/docs/agent-setup.md
+    about: 1-prompt setup guides (English & Mongolian), harness matrix, and remote host guide.

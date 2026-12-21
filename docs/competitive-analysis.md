@@ -8,7 +8,7 @@ Related docs: [Architecture](./architecture.md) · [Benchmarks & release gates](
 
 Updated 2026-12-21 after shipping standalone **`evkh` v1.0.0** (*эвхэх* — "to fold").
 
-- **Standalone core, CLI & stdio MCP (`src/`, `dist/`):** zero-dependency TypeScript core compiled to `dist/cli.js` and `dist/index.js`. Ships 14 deterministic format parsers (`test`, `build`, `git`, `pkg`, `docker`, `k8s`, `terraform`, `gh`, `sql`, `cloud`, `log`, `diff`, `json` pretty+minified, `markdown`), multilingual BM25/morphological + bilingual concept expansion (including Mongolian Cyrillic and CJK), multi-language outlines and cross-file symbol lookup (`evkh_symbol`), immutable workspace/session SHA-256 snapshot storage with exact 1-based range recovery, incremental diff-on-reread, auto-sharded persistent inverted index, workspace root/symlink/secret isolation, separated accounting ledger, loopback HTTP server (`127.0.0.1:8741`), opt-in harness adapters (`PreToolUse`/`PostToolUse`), transcript verifier (incl. native Antigravity `transcript.jsonl`), 23-fixture benchmark suite, multi-turn `eval-session`, and self-contained HTML dashboard. Verified with passing tests on both Node.js v26.15.0 and Bun 1.3.10.
+- **Standalone core, CLI & stdio MCP (`src/`, `dist/`):** zero-dependency TypeScript core compiled to `dist/cli.js` and `dist/index.js`. Ships 14 deterministic format parsers (`test`, `build`, `git`, `pkg`, `docker`, `k8s`, `terraform`, `gh`, `sql`, `cloud`, `log`, `diff`, `json` pretty+minified, `markdown`), multilingual BM25/morphological (incl. Mongolian Cyrillic vowel elision & stopwords) + compact 11-domain seed lexicon (MN↔EN, EN↔EN, CJK), multi-language outlines and cross-file symbol lookup (`evkh_symbol`), immutable workspace/session SHA-256 snapshot storage with exact 1-based range recovery, incremental diff-on-reread, auto-sharded persistent inverted index, workspace root/symlink/ReDoS/secret isolation, file-locked atomic store writes, separated accounting ledger, loopback HTTP server (`127.0.0.1:8741`), opt-in harness adapters (`PreToolUse`/`PostToolUse`), transcript verifier (incl. native Antigravity `transcript.jsonl`), 23-fixture benchmark suite, multi-turn `eval-session`, and self-contained HTML dashboard. Verified with passing tests on Node.js v24.21.0.
 - **Legacy private prototype scorer:** an earlier private prototype neural scorer remains separate and is **not** exposed or defaulted anywhere in `evkh` (`local.ts` defaults `evkhClient()` to `http://127.0.0.1:8741/v1/score` and `spotlightClient()` to `http://127.0.0.1:8741/v1/spotlight`).
 - **OMP host:** native shaping, paging, experiment journals and holdouts remain OMP host features; `evkh` keeps the `POST /v1/spotlight` HTTP alias for compatibility.
 - **Optional OMP extension:** requires `OMP_SPOTLIGHT=1`, imports cleanly from `local.ts` and `fold.ts`, and falls back to local lexical folding when HTTP is offline (verified in `test/extension.test.ts` when sibling extension is present).
@@ -98,9 +98,9 @@ Status updated for `evkh` v1.0.0 (all P0 and P1 deliverables shipped and tested;
 | P0 | Accounting and failure handling | **Shipped** | `src/core/accounting.ts`, `src/core/pipeline.ts`; 7 separated categories, actual net vs hypothetical, fail-safe bypass (`test/accounting.test.ts`) |
 | P0 | Distribution rights | **Shipped** | MIT [`LICENSE`](../LICENSE), [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md), [`docs/distribution-rights.md`](./distribution-rights.md); zero bundled deps or weights |
 | P1 | Incremental reads and artifact search | **Shipped** | `src/core/incremental.ts`, `src/core/artifacts.ts`; unchanged marker, unified diff-on-reread, BM25/regex snapshot search (`test/incremental.test.ts`) |
-| P1 | Content and cache awareness | **Shipped** | `src/core/router.ts`, `src/core/fold.ts`; routes 10 content types, `stablePrefixLines`, strict idempotency (`test/fold.test.ts`, `test/parsers.test.ts`) |
-| P1 | Harness adapters and installation | **Shipped** | `src/adapters/{detect,hooks,installer}.ts`; opt-in Claude Code/Antigravity hooks, Codex pass-through, dry-run/install/uninstall/doctor (`test/adapters.test.ts`) |
-| P1 | Benchmark suite and dashboard | **Shipped** | `src/bench/{fixtures,suite}.ts`, `src/dashboard/render.ts`; 11 fixtures, 5 strategies, text/JSON/HTML dashboards (`test/bench.test.ts`) |
+| P1 | Content and cache awareness | **Shipped** | `src/core/router.ts`, `src/core/fold.ts`; routes 18 content types (14 deterministic parsers), `stablePrefixLines`, strict anchored-header idempotency (`test/fold.test.ts`, `test/parsers.test.ts`) |
+| P1 | Harness adapters and installation | **Shipped** | `src/adapters/{detect,hooks,installer}.ts`; opt-in Claude Code (`settings.json` hooks/statusLine + `.claude.json`/`.mcp.json` MCP) / Antigravity hooks, Codex pass-through, dry-run/install/uninstall/doctor (`test/adapters.test.ts`) |
+| P1 | Benchmark suite and dashboard | **Shipped** | `src/bench/{fixtures,suite,session-eval}.ts`, `src/dashboard/render.ts`; 23 fixtures, 5 strategies, 3 multi-turn workflows, text/JSON/HTML dashboards (`test/bench.test.ts`, `test/session-eval.test.ts`) |
 | P2 | API proxy, shared memory or hosting | Deferred | Intentionally out of scope until local tools/hooks prove insufficient; private scorer is not exposed |
 
 ## Proposed processing order
@@ -112,17 +112,17 @@ Status updated for `evkh` v1.0.0 (all P0 and P1 deliverables shipped and tested;
 
 ## Measurements and verified results
 
-Earlier private prototype neural samples used five uncached synthetic requests (1,227–2,454 tokens each, peak 229% CPU, 76–78 MiB RSS, 89–159 ms). Below are the locally measured `evkh` v1.0.0 results from `node dist/cli.js bench --format markdown` (Node.js v26.15.0, darwin/arm64, 2026-12-21, 23 fixtures, `evkh_auto` strategy). See [Benchmarks & release gates](./benchmarks.md) for the full 5-strategy table, multi-turn `eval-session` results, and caveats.
+Earlier private prototype neural samples used five uncached synthetic requests (1,227–2,454 tokens each, peak 229% CPU, 76–78 MiB RSS, 89–159 ms). Below are the locally measured `evkh` v1.0.0 results from `node dist/cli.js bench --format markdown` (Node.js `v24.21.0`, `darwin/arm64`, 2026-12-21, 23 fixtures, `evkh_auto` strategy). See [Benchmarks & release gates](./benchmarks.md) for the full 5-strategy table, multi-turn `eval-session` results, and caveats.
 
 | Metric | Target | Earlier private neural prototype | Measured `evkh_auto` v1.0.0 | Gate |
 | --- | --- | --- | --- | --- |
-| Active CPU per request | ≤100% | 92–197% | 94.1% (1 core bounded, avg across 23 fixtures) | PASS |
+| Active CPU per request | ≤100% | 92–197% | 93.1% (1 core bounded, avg across 23 fixtures) | PASS |
 | Peak CPU | ≤120% | 229% | Bounded to 1 logical core (single-threaded JS) | PASS |
-| Memory footprint | <150 MiB | 76–78 MiB | 67.08 MiB peak RSS | PASS |
-| Short-result bypass | <5 ms | Not measured | 0.282 ms | PASS |
-| Deterministic path p95 | <20 ms | Not measured | 5.858 ms | PASS |
-| Full pipeline p95 latency | <200 ms | 89–159 ms | 18.684 ms | PASS |
-| Tool-output reduction | 50–80%+ on eligible outputs | Incremental benefit unknown | 71.52% gross / 71.52% net | PASS |
+| Memory footprint | <150 MiB | 76–78 MiB | 108.3 MiB peak RSS | PASS |
+| Short-result bypass | <5 ms | Not measured | 0.014 ms | PASS |
+| Deterministic path p95 | <20 ms | Not measured | 5.57 ms | PASS |
+| Full pipeline p95 latency | <200 ms | 89–159 ms | 7.18 ms | PASS |
+| Tool-output reduction | 50–80%+ on eligible outputs | Incremental benefit unknown | 71.23% gross / 71.23% net | PASS |
 | Critical diagnostic retention | 100% | Not measured | 100% | PASS |
 | Exact recovery | 100% within retention window | Host-dependent | 100% (SHA-256 verified) | PASS |
 

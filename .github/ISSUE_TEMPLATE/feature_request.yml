@@ -1,0 +1,23 @@
+name: Feature Request
+description: Propose a new parser, language outline, harness adapter, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem statement
+      description: What workflow or tool output hurts context usage or accuracy today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Keep evkh's core invariants in mind (zero runtime deps, zero bundled weights, zero shell exec over MCP, exact 1-based SHA-256 recovery).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      placeholder: Optional

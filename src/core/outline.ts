@@ -48,6 +48,7 @@ export interface OutlineResult {
   symbols: OutlineSymbol[];
   snapshotId?: string;
   formatted: string;
+  report?: string;
 }
 
 export interface OutlineOptions {
@@ -80,10 +81,14 @@ export function detectOutlineLanguage(filePath?: string, text?: string): Outline
   return 'unknown';
 }
 
-function findBraceEndLine(lines: string[], startIdx: number): number {
+function findBraceEndLine(lines: string[], startIdx: number, callable = false): number {
   let depth = 0;
   let opened = false;
   let inBlockComment = false;
+  let inTemplate = false;
+  let parenDepth = 0;
+  let sawParen = false;
+  let seenBodyStart = !callable;
 
   for (let i = startIdx; i < lines.length; i++) {
     const line = lines[i];
@@ -96,6 +101,14 @@ function findBraceEndLine(lines: string[], startIdx: number): number {
           inBlockComment = false;
           j++;
         }
+        continue;
+      }
+      if (inTemplate) {
+        if (ch === '\\') {
+          j++;
+          continue;
+        }
+        if (ch === '`') inTemplate = false;
         continue;
       }
       if (quote) {
@@ -112,8 +125,63 @@ function findBraceEndLine(lines: string[], startIdx: number): number {
         j++;
         continue;
       }
-      if (ch === '"' || ch === "'" || ch === '`') {
+      if (ch === '`') {
+        inTemplate = true;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
         quote = ch;
+        continue;
+      }
+      if (!seenBodyStart) {
+        if (ch === '(') {
+          parenDepth++;
+          sawParen = true;
+          continue;
+        }
+        if (ch === ')' && parenDepth > 0) {
+          parenDepth--;
+          continue;
+        }
+        if (sawParen && parenDepth === 0) {
+          if (ch === '{') {
+            // Check if this '{' is part of a TS return-type object literal followed by another '{' on the line
+            // (e.g. `foo(): { ok: boolean } {`) — only treat it as body if no body '{' opens later after matching '}'.
+            let k = j;
+            let retDepth = 0;
+            let retClose = -1;
+            let innerQ = '';
+            while (k < line.length) {
+              const c = line[k];
+              if (innerQ) {
+                if (c === '\\') { k += 2; continue; }
+                if (c === innerQ) innerQ = '';
+                k++;
+                continue;
+              }
+              if (c === '"' || c === "'" || c === '`') { innerQ = c; k++; continue; }
+              if (c === '/' && line[k + 1] === '/') break;
+              if (c === '{') retDepth++;
+              else if (c === '}') {
+                retDepth--;
+                if (retDepth === 0) { retClose = k; break; }
+              }
+              k++;
+            }
+            if (retClose !== -1) {
+              const after = line.slice(retClose + 1).trim();
+              if (after.startsWith('{') || after.startsWith('|') || after.startsWith('&') || after.startsWith('[')) {
+                j = retClose;
+                continue;
+              }
+            }
+            seenBodyStart = true;
+            depth = 1;
+            opened = true;
+            continue;
+          }
+          if (ch === ';') return i + 1;
+        }
         continue;
       }
       if (ch === '{') {
@@ -152,9 +220,59 @@ function findIndentEndLine(lines: string[], startIdx: number): number {
   return last + 1;
 }
 
+function scanMethodHeaderOpensBrace(lines: string[], startIdx: number, maxLookahead = 15): boolean {
+  let parenDepth = 0;
+  let sawParen = false;
+  let inBlockComment = false;
+  const end = Math.min(lines.length, startIdx + maxLookahead);
+  for (let i = startIdx; i < end; i++) {
+    const line = lines[i];
+    let quote = '';
+    for (let j = 0; j < line.length; j++) {
+      const ch = line[j];
+      const next = line[j + 1];
+      if (inBlockComment) {
+        if (ch === '*' && next === '/') { inBlockComment = false; j++; }
+        continue;
+      }
+      if (quote) {
+        if (ch === '\\') { j++; continue; }
+        if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '/' && next === '/') break;
+      if (ch === '/' && next === '*') { inBlockComment = true; j++; continue; }
+      if (ch === '"' || ch === "'" || ch === '`') { quote = ch; continue; }
+      if (ch === '(') {
+        parenDepth++;
+        sawParen = true;
+        continue;
+      }
+      if (ch === ')') {
+        if (parenDepth === 0) return false;
+        parenDepth--;
+        continue;
+      }
+      if (sawParen && parenDepth === 0) {
+        if (ch === '{') return true;
+        if (ch === ';') return false;
+        if (ch === '=' && next === '>') return false;
+        if (ch === '.' || ch === ',') return false;
+      }
+    }
+  }
+  return false;
+}
+
+function isImportOrExportBlockStart(trimmed: string): boolean {
+  return /^(?:import|export\s+type|export\s*\{)/.test(trimmed) && !/\b(?:function|class|interface|enum|const|let|var)\b/.test(trimmed);
+}
+
 function extractTsJs(lines: string[], maxDepth: number): OutlineSymbol[] {
   const symbols: OutlineSymbol[] = [];
   const stack: Array<{ name: string; endLine: number; depth: number }> = [];
+  let inImportExport = false;
+  let importBraceDepth = 0;
 
   for (let i = 0; i < lines.length; i++) {
     const lineNum = i + 1;
@@ -163,6 +281,27 @@ function extractTsJs(lines: string[], maxDepth: number): OutlineSymbol[] {
     const raw = lines[i];
     const trimmed = raw.trim();
     if (!trimmed || trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*')) continue;
+
+    // Skip single-line and multi-line import / re-export statements so `type Foo,` inside
+    // `import { type Foo } from './x.ts'` is never mistaken for a type declaration.
+    if (inImportExport || isImportOrExportBlockStart(trimmed)) {
+      if (!inImportExport && /^export\s+type\s+[A-Za-z_$][\w$]*\s*(?:<[^>]*>)?\s*=/.test(trimmed)) {
+        // Real `export type Foo = ...` declaration — fall through to normal parsing.
+      } else {
+        for (const ch of trimmed) {
+          if (ch === '{') importBraceDepth++;
+          else if (ch === '}') importBraceDepth = Math.max(0, importBraceDepth - 1);
+        }
+        if (trimmed.endsWith(';') && importBraceDepth === 0) {
+          inImportExport = false;
+        } else if (importBraceDepth === 0 && /\bfrom\s+['"][^'"]+['"]/.test(trimmed)) {
+          inImportExport = false;
+        } else {
+          inImportExport = true;
+        }
+        continue;
+      }
+    }
 
     const depth = stack.length;
     if (depth > maxDepth) continue;
@@ -176,7 +315,7 @@ function extractTsJs(lines: string[], maxDepth: number): OutlineSymbol[] {
       const exported = Boolean(decl[1]);
       const kind = decl[2] as SymbolKind;
       const name = decl[3];
-      const endLine = findBraceEndLine(lines, i);
+      const endLine = findBraceEndLine(lines, i, kind === 'function');
       symbols.push({
         kind,
         name,
@@ -198,7 +337,7 @@ function extractTsJs(lines: string[], maxDepth: number): OutlineSymbol[] {
         trimmed,
       );
     if (constFn && depth === 0) {
-      const endLine = findBraceEndLine(lines, i);
+      const endLine = findBraceEndLine(lines, i, true);
       symbols.push({
         kind: 'const',
         name: constFn[2],
@@ -212,17 +351,21 @@ function extractTsJs(lines: string[], maxDepth: number): OutlineSymbol[] {
       continue;
     }
 
-    // Class methods inside top-level class/interface
+    // Class methods inside top-level class/interface (including multi-line signatures)
     if (stack.length && (stack[stack.length - 1].depth === 0 || depth <= maxDepth)) {
       const method =
-        /^(?:public\s+|private\s+|protected\s+|static\s+|readonly\s+|async\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]+>)?\s*\([^;]*\)\s*(?::\s*[^;{]+)?\{/.exec(
+        /^(?:public\s+|private\s+|protected\s+|static\s+|readonly\s+|async\s+|override\s+|get\s+|set\s+)*([A-Za-z_$][\w$]*)\s*(?:<[^>]+>)?\s*\(/.exec(
           trimmed,
         );
       if (
         method &&
-        !['if', 'for', 'while', 'switch', 'catch', 'return', 'function'].includes(method[1])
+        ![
+          'if', 'for', 'while', 'switch', 'catch', 'return', 'function',
+          'new', 'throw', 'await', 'typeof', 'super', 'import', 'export',
+        ].includes(method[1]) &&
+        scanMethodHeaderOpensBrace(lines, i)
       ) {
-        const endLine = findBraceEndLine(lines, i);
+        const endLine = findBraceEndLine(lines, i, true);
         symbols.push({
           kind: 'method',
           name: method[1],
@@ -440,16 +583,41 @@ function extractMarkdown(lines: string[], maxDepth: number): OutlineSymbol[] {
   return symbols;
 }
 
+function findJsonValueEndLine(lines: string[], startIdx: number): number {
+  let depth = 0;
+  let opened = false;
+  let inString = false;
+  for (let i = startIdx; i < lines.length; i++) {
+    const line = lines[i];
+    for (let j = 0; j < line.length; j++) {
+      const ch = line[j];
+      if (inString) {
+        if (ch === '\\') { j++; continue; }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; continue; }
+      if (ch === '{' || ch === '[') { depth++; opened = true; }
+      else if ((ch === '}' || ch === ']') && opened) {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+    }
+  }
+  return startIdx + 1;
+}
+
 function extractJsonKeys(lines: string[]): OutlineSymbol[] {
   const symbols: OutlineSymbol[] = [];
   let braceDepth = 0;
+  let inString = false;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     const trimmed = line.trim();
-    if (braceDepth === 1) {
+    if (braceDepth === 1 && !inString) {
       const m = /^"([^"]+)"\s*:/.exec(trimmed);
       if (m) {
-        const endLine = trimmed.endsWith('{') || trimmed.endsWith('[') ? findBraceEndLine(lines, i) : i + 1;
+        const endLine = trimmed.endsWith('{') || trimmed.endsWith('[') ? findJsonValueEndLine(lines, i) : i + 1;
         symbols.push({
           kind: 'key',
           name: m[1],
@@ -461,7 +629,14 @@ function extractJsonKeys(lines: string[]): OutlineSymbol[] {
         });
       }
     }
-    for (const ch of line) {
+    for (let j = 0; j < line.length; j++) {
+      const ch = line[j];
+      if (inString) {
+        if (ch === '\\') { j++; continue; }
+        if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') { inString = true; continue; }
       if (ch === '{' || ch === '[') braceDepth++;
       else if (ch === '}' || ch === ']') braceDepth = Math.max(0, braceDepth - 1);
     }
