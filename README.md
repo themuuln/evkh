@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/hero-banner.png" alt="evkh — reversible context folding hero banner" width="100%" />
+  <img src="./assets/hero.svg" alt="evkh — Fold the noise. Keep every exact line." width="100%" />
 </p>
 
 <h1 align="center">evkh</h1>
@@ -10,12 +10,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/themuuln/evkh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/themuuln/evkh/actions/workflows/ci.yml/badge.svg" /></a>
-  <a href="./LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-10B981" /></a>
-  <img alt="Runtime: Node >= 20 | Bun" src="https://img.shields.io/badge/runtime-Node%20%E2%89%A520%20%7C%20Bun-334155" />
-  <img alt="Dependencies: 0" src="https://img.shields.io/badge/runtime%20deps-0-22D3EE" />
-  <img alt="MCP Tools: 9 safe tools" src="https://img.shields.io/badge/MCP-9%20safe%20tools%20%C2%B7%200%20shell%20exec-065F46" />
-  <img alt="Parsers: 14 deterministic" src="https://img.shields.io/badge/parsers-14%20deterministic-F59E0B" />
+  <a href="https://github.com/themuuln/evkh/actions/workflows/ci.yml"><img alt="CI Status" src="https://github.com/themuuln/evkh/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-34c174?style=flat" /></a>
+  <img alt="Runtime Node 20 or Bun" src="https://img.shields.io/badge/runtime-Node%2020%2B%20%7C%20Bun-1f2937?style=flat" />
+  <img alt="Zero runtime dependencies" src="https://img.shields.io/badge/runtime%20deps-0-1ba6e0?style=flat" />
+  <img alt="Nine safe MCP tools and zero shell exec" src="https://img.shields.io/badge/MCP-9%20safe%20tools%20%7C%200%20shell%20exec-1f2937?style=flat" />
+  <img alt="Fourteen deterministic parsers" src="https://img.shields.io/badge/parsers-14%20deterministic-1f2937?style=flat" />
 </p>
 
 `evkh` shrinks large tool outputs (builds, tests, git, npm/pnpm/pip/cargo, Docker, kubectl, Terraform, GitHub Actions, SQL/psql, cloud deploys, logs, diffs, JSON, code, and search results) before they burn context tokens — while keeping **100% of critical diagnostics, exit codes, and truncation notices**, and storing immutable SHA-256-verified snapshots inside a workspace-isolated store with an auto-sharded persistent inverted index so agents can recover exact verbatim omitted lines on demand.

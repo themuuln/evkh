@@ -1,109 +1,128 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-label="Measured evkh benchmarks across 23 fixtures and 3 multi-turn workflows">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" width="1200" height="430" role="img" aria-label="Measured evkh benchmark results across 23 fixtures and 3 multi-turn workflows">
   <defs>
     <style>
-      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif; }
-      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, 'SF Mono', Menlo, Monaco, Consolas, monospace; }
     </style>
-    <linearGradient id="bgBM" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0D1117"/>
-      <stop offset="100%" stop-color="#0F172A"/>
-    </linearGradient>
   </defs>
 
-  <rect x="2" y="2" width="1196" height="456" rx="16" fill="url(#bgBM)" stroke="#263042" stroke-width="2"/>
+  <!-- Outer pitch-black frame -->
+  <rect x="0.5" y="0.5" width="1199" height="429" rx="16" fill="#05070a" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
 
-  <!-- Header -->
-  <text x="600" y="46" text-anchor="middle" class="sans" font-size="24" font-weight="700" fill="#F1F5F9">Measured Performance — 23 Fixtures &amp; Multi-Turn Break-Even</text>
-  <text x="600" y="70" text-anchor="middle" class="sans" font-size="13.5" fill="#94A3B8">Reproducible locally via <tspan class="mono" fill="#CBD5E1">evkh bench</tspan> &amp; <tspan class="mono" fill="#CBD5E1">evkh eval-session</tspan> (Node.js v26.15.0, darwin/arm64)</text>
+  <!-- Minimal editorial header -->
+  <text x="36" y="42" class="sans" font-size="20" font-weight="600" letter-spacing="-0.025em" fill="#f3f4f6">Measured performance</text>
+  <text x="1164" y="41" text-anchor="end" class="mono" font-size="11.5" fill="#666b75">evkh bench &amp; eval-session · Node.js v26.15.0 darwin/arm64</text>
 
-  <!-- Left Panel -->
-  <rect x="36" y="96" width="548" height="314" rx="12" fill="#111827" stroke="#334155" stroke-width="1.5"/>
-  <text x="60" y="128" class="sans" font-size="16" font-weight="700" fill="#F8FAFC">23-Fixture Comparison — Net Reduction vs. Safety</text>
-  <text x="60" y="148" class="sans" font-size="12" fill="#94A3B8">Net reduction accounts for follow-up reads when evidence is omitted</text>
+  <!-- Two-pane telemetry window -->
+  <rect x="36" y="64" width="1128" height="322" rx="12" fill="#0c0f15" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+  <rect x="36" y="64" width="1128" height="36" rx="12" fill="#0e1118"/>
+  <rect x="36" y="86" width="1128" height="14" fill="#0e1118"/>
+  <line x1="36" y1="100" x2="1164" y2="100" stroke="#ffffff" stroke-opacity="0.08" stroke-width="1"/>
+
+  <!-- Traffic lights & tabs -->
+  <circle cx="58" cy="82" r="5" fill="#ff5f57"/>
+  <circle cx="76" cy="82" r="5" fill="#febc2e"/>
+  <circle cx="94" cy="82" r="5" fill="#28c840"/>
+  <text x="132" y="86" class="sans" font-size="12" font-weight="500" fill="#666b75">23-fixture</text>
+  <rect x="208" y="70" width="78" height="24" rx="6" fill="#ffffff" fill-opacity="0.08" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1"/>
+  <text x="247" y="86" text-anchor="middle" class="sans" font-size="12" font-weight="500" fill="#eef0f3">telemetry</text>
+  <text x="1144" y="86" text-anchor="end" class="mono" font-size="11" fill="#666b75">v1.0.0 release gates</text>
+
+  <!-- Left Pane: 23-fixture strategy comparison -->
+  <rect x="48" y="112" width="544" height="262" rx="9" fill="#0f1218" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <text x="68" y="138" class="sans" font-size="13.5" font-weight="600" fill="#f3f4f6">23-fixture suite — net vs. safety</text>
+  <text x="68" y="156" class="sans" font-size="11.2" fill="#8b92a1">Net reduction deducts follow-up reads for omitted evidence</text>
 
   <!-- Legend -->
-  <rect x="60" y="164" width="12" height="10" rx="2" fill="#10B981"/><text x="78" y="173" class="sans" font-size="11.5" fill="#CBD5E1">Net reduction</text>
-  <rect x="180" y="164" width="12" height="10" rx="2" fill="#22D3EE"/><text x="198" y="173" class="sans" font-size="11.5" fill="#CBD5E1">Diag retention</text>
-  <rect x="304" y="164" width="12" height="10" rx="2" fill="#A78BFA"/><text x="322" y="173" class="sans" font-size="11.5" fill="#CBD5E1">Exact recovery</text>
+  <g font-size="10.8" fill="#8b92a1">
+    <rect x="68" y="170" width="10" height="7" rx="1.5" fill="#34c174"/><text x="84" y="177" class="sans">net</text>
+    <rect x="122" y="170" width="10" height="7" rx="1.5" fill="#1ba6e0"/><text x="138" y="177" class="sans">diag retention</text>
+    <rect x="234" y="170" width="10" height="7" rx="1.5" fill="#7aa2ff"/><text x="250" y="177" class="sans">exact recovery</text>
+  </g>
 
-  <!-- Row: raw -->
-  <text x="60" y="206" class="mono" font-size="12" fill="#94A3B8">raw</text>
-  <rect x="210" y="195" width="260" height="8" rx="4" fill="#1E293B"/>
-  <rect x="210" y="206" width="260" height="6" rx="3" fill="#22D3EE"/>
-  <rect x="210" y="214" width="260" height="6" rx="3" fill="#A78BFA"/>
-  <text x="480" y="211" class="mono" font-size="11" fill="#94A3B8">0% / 100% / 100%</text>
+  <!-- Tracks: x=204..420 (216px = 100%) -->
+  <!-- raw -->
+  <text x="68" y="210" class="mono" font-size="11.5" fill="#8b92a1">raw</text>
+  <rect x="204" y="198" width="216" height="6" rx="3" fill="#191e29"/>
+  <rect x="204" y="207" width="216" height="5" rx="2.5" fill="#1ba6e0"/>
+  <rect x="204" y="214" width="216" height="5" rx="2.5" fill="#7aa2ff"/>
+  <text x="434" y="212" class="mono" font-size="10.5" fill="#666b75">0% / 100% / 100%</text>
 
-  <!-- Row: unranked_head_tail -->
-  <text x="60" y="254" class="mono" font-size="12" fill="#94A3B8">unranked_head_tail</text>
-  <rect x="210" y="243" width="260" height="8" rx="4" fill="#1E293B"/>
-  <rect x="210" y="243" width="130" height="8" rx="4" fill="#F59E0B"/>
-  <rect x="210" y="254" width="182" height="6" rx="3" fill="#F43F5E"/>
-  <rect x="210" y="262" width="23" height="6" rx="3" fill="#A78BFA"/>
-  <text x="480" y="256" class="mono" font-size="10.8" fill="#FDA4AF">50% / 70% / 9%!</text>
+  <!-- unranked_head_tail -->
+  <text x="68" y="248" class="mono" font-size="11.5" fill="#8b92a1">unranked_head_tail</text>
+  <rect x="204" y="236" width="216" height="6" rx="3" fill="#191e29"/>
+  <rect x="204" y="236" width="108" height="6" rx="3" fill="#d69b45"/>
+  <rect x="204" y="245" width="216" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="204" y="245" width="152" height="5" rx="2.5" fill="#f0524f"/>
+  <rect x="204" y="252" width="216" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="204" y="252" width="19" height="5" rx="2.5" fill="#7aa2ff"/>
+  <text x="434" y="250" class="mono" font-size="10.5" fill="#f0524f">50.0% / 70.2% / 8.7%</text>
 
-  <!-- Row: lexical_only -->
-  <text x="60" y="302" class="mono" font-size="12" fill="#94A3B8">lexical_only</text>
-  <rect x="210" y="291" width="260" height="8" rx="4" fill="#1E293B"/>
-  <rect x="210" y="291" width="166" height="8" rx="4" fill="#38BDF8"/>
-  <rect x="210" y="302" width="260" height="6" rx="3" fill="#22D3EE"/>
-  <rect x="210" y="310" width="34" height="6" rx="3" fill="#A78BFA"/>
-  <text x="480" y="305" class="mono" font-size="11" fill="#CBD5E1">64% / 100% / 13%</text>
+  <!-- lexical_only -->
+  <text x="68" y="286" class="mono" font-size="11.5" fill="#8b92a1">lexical_only</text>
+  <rect x="204" y="274" width="216" height="6" rx="3" fill="#191e29"/>
+  <rect x="204" y="274" width="138" height="6" rx="3" fill="#38b9da"/>
+  <rect x="204" y="283" width="216" height="5" rx="2.5" fill="#1ba6e0"/>
+  <rect x="204" y="290" width="216" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="204" y="290" width="28" height="5" rx="2.5" fill="#7aa2ff"/>
+  <text x="434" y="288" class="mono" font-size="10.5" fill="#8b92a1">63.9% / 100% / 13.0%</text>
 
-  <!-- Row: evkh_auto highlighted -->
-  <rect x="48" y="328" width="524" height="58" rx="8" fill="#064E3B" opacity="0.45" stroke="#10B981" stroke-width="1.4"/>
-  <text x="60" y="352" class="mono" font-size="12.5" font-weight="700" fill="#6EE7B7">evkh_auto</text>
-  <text x="60" y="370" class="mono" font-size="10.2" fill="#A7F3D0">5.9 ms p95 · 67 MiB</text>
-  <rect x="210" y="340" width="260" height="8" rx="4" fill="#022C22"/>
-  <rect x="210" y="340" width="186" height="8" rx="4" fill="#10B981"/>
-  <rect x="210" y="352" width="260" height="6" rx="3" fill="#22D3EE"/>
-  <rect x="210" y="361" width="260" height="6" rx="3" fill="#A78BFA"/>
-  <text x="480" y="355" class="mono" font-size="11" font-weight="700" fill="#6EE7B7">71.5% / 100% / 100%</text>
+  <!-- evkh_auto highlighted row (subtle hairline ring, no heavy green slab) -->
+  <rect x="58" y="308" width="524" height="54" rx="8" fill="#121822" stroke="#1ba6e0" stroke-opacity="0.42" stroke-width="1"/>
+  <text x="68" y="331" class="mono" font-size="12" font-weight="600" fill="#eef0f3">evkh_auto</text>
+  <text x="68" y="348" class="mono" font-size="10" fill="#38b9da">5.9 ms p95 · ~67 MiB RSS</text>
+  <rect x="204" y="321" width="216" height="6" rx="3" fill="#191e29"/>
+  <rect x="204" y="321" width="154" height="6" rx="3" fill="#34c174"/>
+  <rect x="204" y="330" width="216" height="5" rx="2.5" fill="#1ba6e0"/>
+  <rect x="204" y="337" width="216" height="5" rx="2.5" fill="#7aa2ff"/>
+  <text x="434" y="335" class="mono" font-size="10.5" font-weight="600" fill="#34c174">71.5% / 100% / 100%</text>
 
-  <!-- Right Panel -->
-  <rect x="616" y="96" width="548" height="314" rx="12" fill="#111827" stroke="#334155" stroke-width="1.5"/>
-  <text x="640" y="128" class="sans" font-size="16" font-weight="700" fill="#F8FAFC">Multi-Turn eval-session (Incl. MCP Schema)</text>
-  <text x="640" y="148" class="sans" font-size="12" fill="#94A3B8">Charges all 9 MCP tool schemas (~1,442 est. tokens) honestly on turn 1</text>
+  <!-- Right Pane: Multi-turn eval-session -->
+  <rect x="608" y="112" width="544" height="262" rx="9" fill="#0f1218" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <text x="628" y="138" class="sans" font-size="13.5" font-weight="600" fill="#f3f4f6">Multi-turn eval-session</text>
+  <text x="628" y="156" class="sans" font-size="11.2" fill="#8b92a1">All 9 MCP tool schemas (~1,442 est. tok) charged on turn 1</text>
 
-  <rect x="640" y="164" width="12" height="10" rx="2" fill="#10B981"/><text x="658" y="173" class="sans" font-size="11.5" fill="#CBD5E1">Net savings (incl. schema)</text>
-  <rect x="832" y="164" width="12" height="10" rx="2" fill="#22D3EE"/><text x="850" y="173" class="sans" font-size="11.5" fill="#CBD5E1">Cache-adjusted (90% prefix hit)</text>
+  <!-- Legend -->
+  <g font-size="10.8" fill="#8b92a1">
+    <rect x="628" y="170" width="10" height="7" rx="1.5" fill="#34c174"/><text x="644" y="177" class="sans">net savings (incl. schema)</text>
+    <rect x="812" y="170" width="10" height="7" rx="1.5" fill="#1ba6e0"/><text x="828" y="177" class="sans">cache-adj. (90% prefix hit)</text>
+  </g>
 
+  <!-- Tracks: x=628..908 (280px = 100%) -->
   <!-- Workflow 1 -->
-  <text x="640" y="206" class="mono" font-size="12" fill="#E2E8F0">bug_fix_workflow</text>
-  <rect x="1036" y="191" width="104" height="20" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
-  <text x="1088" y="205" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#6EE7B7">Break-even T2</text>
-  <rect x="640" y="216" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="216" width="203" height="8" rx="4" fill="#10B981"/>
-  <text x="950" y="224" class="mono" font-size="11" fill="#6EE7B7">67.8% net</text>
-  <rect x="640" y="228" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="228" width="253" height="8" rx="4" fill="#22D3EE"/>
-  <text x="950" y="236" class="mono" font-size="11" fill="#67E8F9">84.2% cache</text>
+  <text x="628" y="205" class="mono" font-size="11.5" fill="#e5e7eb">bug_fix_workflow <tspan fill="#666b75">(6t)</tspan></text>
+  <text x="1132" y="205" text-anchor="end" class="mono" font-size="10.5" fill="#34c174">break-even T2</text>
+  <rect x="628" y="213" width="280" height="6" rx="3" fill="#191e29"/>
+  <rect x="628" y="213" width="190" height="6" rx="3" fill="#34c174"/>
+  <text x="920" y="219" class="mono" font-size="10.5" fill="#34c174">67.8% net</text>
+  <rect x="628" y="223" width="280" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="628" y="223" width="236" height="5" rx="2.5" fill="#1ba6e0"/>
+  <text x="920" y="229" class="mono" font-size="10.5" fill="#38b9da">84.2% cache</text>
 
   <!-- Workflow 2 -->
-  <text x="640" y="266" class="mono" font-size="12" fill="#E2E8F0">incident_triage_workflow</text>
-  <rect x="1036" y="251" width="104" height="20" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
-  <text x="1088" y="265" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#6EE7B7">Break-even T1</text>
-  <rect x="640" y="276" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="276" width="229" height="8" rx="4" fill="#10B981"/>
-  <text x="950" y="284" class="mono" font-size="11" fill="#6EE7B7">76.3% net</text>
-  <rect x="640" y="288" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="288" width="225" height="8" rx="4" fill="#22D3EE"/>
-  <text x="950" y="296" class="mono" font-size="11" fill="#67E8F9">74.9% cache</text>
+  <text x="628" y="254" class="mono" font-size="11.5" fill="#e5e7eb">incident_triage_workflow <tspan fill="#666b75">(5t)</tspan></text>
+  <text x="1132" y="254" text-anchor="end" class="mono" font-size="10.5" fill="#34c174">break-even T1</text>
+  <rect x="628" y="262" width="280" height="6" rx="3" fill="#191e29"/>
+  <rect x="628" y="262" width="214" height="6" rx="3" fill="#34c174"/>
+  <text x="920" y="268" class="mono" font-size="10.5" fill="#34c174">76.3% net</text>
+  <rect x="628" y="272" width="280" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="628" y="272" width="210" height="5" rx="2.5" fill="#1ba6e0"/>
+  <text x="920" y="278" class="mono" font-size="10.5" fill="#38b9da">74.9% cache</text>
 
   <!-- Workflow 3 -->
-  <text x="640" y="326" class="mono" font-size="12" fill="#E2E8F0">bilingual_infra_workflow</text>
-  <rect x="1036" y="311" width="104" height="20" rx="10" fill="#064E3B" stroke="#10B981" stroke-width="1"/>
-  <text x="1088" y="325" text-anchor="middle" class="sans" font-size="10.5" font-weight="700" fill="#6EE7B7">Break-even T1</text>
-  <rect x="640" y="336" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="336" width="226" height="8" rx="4" fill="#10B981"/>
-  <text x="950" y="344" class="mono" font-size="11" fill="#6EE7B7">75.4% net</text>
-  <rect x="640" y="348" width="300" height="8" rx="4" fill="#1E293B"/>
-  <rect x="640" y="348" width="264" height="8" rx="4" fill="#22D3EE"/>
-  <text x="950" y="356" class="mono" font-size="11" fill="#67E8F9">88.0% cache</text>
+  <text x="628" y="303" class="mono" font-size="11.5" fill="#e5e7eb">bilingual_infra_workflow <tspan fill="#666b75">(5t)</tspan></text>
+  <text x="1132" y="303" text-anchor="end" class="mono" font-size="10.5" fill="#34c174">break-even T1</text>
+  <rect x="628" y="311" width="280" height="6" rx="3" fill="#191e29"/>
+  <rect x="628" y="311" width="211" height="6" rx="3" fill="#34c174"/>
+  <text x="920" y="317" class="mono" font-size="10.5" fill="#34c174">75.4% net</text>
+  <rect x="628" y="321" width="280" height="5" rx="2.5" fill="#191e29"/>
+  <rect x="628" y="321" width="246" height="5" rx="2.5" fill="#1ba6e0"/>
+  <text x="920" y="327" class="mono" font-size="10.5" fill="#38b9da">88.0% cache</text>
 
-  <!-- Overall Pill -->
-  <rect x="640" y="368" width="500" height="30" rx="8" fill="#022C22" stroke="#10B981" stroke-width="1.2"/>
-  <text x="890" y="388" text-anchor="middle" class="sans" font-size="12.5" font-weight="700" fill="#6EE7B7">Overall: 72.7% net · 84.4% cache-adj. · 100% diagnostics &amp; exact recovery</text>
+  <!-- Overall summary strip -->
+  <rect x="628" y="338" width="504" height="24" rx="6" fill="#090c11" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1"/>
+  <text x="880" y="354" text-anchor="middle" class="mono" font-size="10.8" fill="#8b92a1">Overall  <tspan fill="#34c174">72.7% net</tspan> · <tspan fill="#38b9da">84.4% cache-adj.</tspan> · <tspan fill="#eef0f3">100% diag &amp; recovery</tspan></text>
 
-  <!-- Footer disclaimer -->
-  <text x="600" y="435" text-anchor="middle" class="sans" font-size="12" fill="#64748B">Note: Token counts use local script-aware estimates (~1.5 chars/tok CJK, ~4 chars/tok other), NOT provider-billed API invoices. No third-party competitor numbers are fabricated.</text>
+  <!-- Honest footer disclaimer -->
+  <text x="600" y="408" text-anchor="middle" class="mono" font-size="10.5" fill="#666b75">Local script-aware token estimates (~1.5 chars/tok CJK, ~4 chars/tok other), not provider-billed usage. External tools: not_installed (zero fabricated numbers).</text>
 </svg>
