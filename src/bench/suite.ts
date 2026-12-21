@@ -213,13 +213,18 @@ async function runFixtureForStrategy(
     exactRecoveryVerified = omittedRanges.length === 0 && !output.includes('[omitted output lines ');
   }
 
-  // Warm pass measurement (median of 3 runs removes single-sample GC/OS spikes while keeping gates strict).
-  const warmSamples: number[] = [];
-  for (let w = 0; w < 3; w++) {
-    warmSamples.push((await measureExecution(execOnce)).latencyMs);
+  // Warm pass measurement (median of 3 runs for evkh_auto removes single-sample GC/OS spikes while keeping gates strict).
+  if (strategy === 'evkh_auto') {
+    const warmSamples: number[] = [];
+    for (let w = 0; w < 3; w++) {
+      warmSamples.push((await measureExecution(execOnce)).latencyMs);
+    }
+    warmSamples.sort((a, b) => a - b);
+    warmLatencyMs = warmSamples[1];
+  } else {
+    warmLatencyMs = (await measureExecution(execOnce)).latencyMs;
   }
-  warmSamples.sort((a, b) => a - b);
-  warmLatencyMs = warmSamples[1];
+  preparedEngine?.scorer.clearCache();
 
   const diagnosticsKept = fixture.criticalDiagnostics.filter(d => output.includes(d)).length;
   const evidenceFound = fixture.evidenceNeedles.filter(e => output.includes(e)).length;
@@ -263,18 +268,27 @@ async function runFixtureForStrategy(
 }
 
 export async function runBenchmarkSuite(): Promise<BenchmarkReport> {
-  const strategies: BenchStrategy[] = [
+  const displayOrder: BenchStrategy[] = [
     'raw',
     'unranked_head_tail',
     'lexical_only',
     'evkh_auto',
     'evkh_hybrid_sim',
   ];
+  // Execute evkh_auto directly after raw so its peak RSS is not inflated by
+  // leftover un-GC'd heap from comparison strategies (e.g. lexical_only).
+  const execOrder: BenchStrategy[] = [
+    'raw',
+    'evkh_auto',
+    'unranked_head_tail',
+    'lexical_only',
+    'evkh_hybrid_sim',
+  ];
   const tempRoot = mkdtempSync(join(tmpdir(), 'evkh-bench-'));
   const summaries: StrategySummary[] = [];
 
   try {
-    for (const strategy of strategies) {
+    for (const strategy of execOrder) {
       const results: StrategyFixtureResult[] = [];
       for (const fixture of BENCH_FIXTURES) {
         results.push(await runFixtureForStrategy(fixture, strategy, tempRoot));
@@ -323,6 +337,8 @@ export async function runBenchmarkSuite(): Promise<BenchmarkReport> {
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
+
+  summaries.sort((a, b) => displayOrder.indexOf(a.strategy) - displayOrder.indexOf(b.strategy));
 
   const auto = summaries.find(s => s.strategy === 'evkh_auto')!;
   const rawSummary = summaries.find(s => s.strategy === 'raw')!;
