@@ -1,0 +1,64 @@
+{
+  "name": "evkh",
+  "version": "1.0.0",
+  "description": "Local-first, CPU-bounded, reversible context folding (эвхэх) and exact evidence recovery for AI coding agents (CLI, stdio MCP, and loopback HTTP).",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/themuuln/evkh#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/themuuln/evkh.git"
+  },
+  "bugs": {
+    "url": "https://github.com/themuuln/evkh/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "evkh": "./dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "scripts/rerank_worker.py",
+    "README.md",
+    "AGENTS.md",
+    "llms.txt",
+    "llms-full.txt",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE",
+    "THIRD_PARTY_LICENSES.md",
+    "CHANGELOG.md"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:node": "node scripts/build.mjs --engine=node",
+    "build:bun": "node scripts/build.mjs --engine=bun",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "test:bun": "bun test",
+    "bench": "node dist/cli.js bench",
+    "eval:session": "node dist/cli.js eval-session --format markdown",
+    "release:check": "node scripts/release-check.mjs",
+    "doctor": "node dist/cli.js doctor",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+  },
+  "keywords": [
+    "evkh",
+    "mcp",
+    "context-compression",
+    "context-folding",
+    "ai-agents",
+    "bm25",
+    "reversible-compression",
+    "token-optimization",
+    "claude-code",
+    "codex",
+    "antigravity"
+  ]
+}

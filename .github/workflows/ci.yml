@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  node-matrix:
+    name: Node ${{ matrix.node }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Build with pure Node.js
+        run: npm run build:node
+      - name: Run doctor
+        run: node dist/cli.js doctor
+      - name: Run Node.js test suite
+        run: npm test
+      - name: Verify benchmark release gates
+        run: node dist/cli.js bench --format markdown
+      - name: Run multi-turn session evaluation
+        run: node dist/cli.js eval-session --format markdown
+
+  bun-and-pack:
+    name: Bun build, tests, and npm pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install TypeScript for strict typecheck
+        run: npm install --no-save typescript
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - name: Build single-file bundles with Bun
+        run: npm run build:bun
+      - name: Run Bun test suite
+        run: npm run test:bun
+      - name: Run Node test suite against Bun-built dist
+        run: npm test
+      - name: Run pre-publish release check
+        run: npm run release:check
+      - name: Verify npm tarball contents
+        run: npm pack --dry-run

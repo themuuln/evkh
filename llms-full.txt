@@ -1,0 +1,118 @@
+# evkh — Complete LLM Reference (`llms-full.txt`)
+
+> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime npm dependencies, zero bundled model weights, zero shell execution over MCP.
+
+## 1. Architecture & Core Invariants
+
+1. **Zero runtime dependencies** — pure TypeScript using Node.js (`>= 20`; `>= 22.18` for pure Node build) or Bun built-ins only.
+2. **Zero bundled model weights or datasets** — MIT clean. Optional neural rerankers live strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
+3. **Zero shell execution over MCP** — `evkh mcp` exposes only 9 file/symbol/text/store tools.
+4. **1-based exact recovery invariant** — every omission marker `[omitted output lines start-end]` maps 1-to-1 to original lines in an immutable SHA-256-verified blob (`0o700`/`0o600`). Calling `evkh_expand(snapshot_id, start, end)` recovers verbatim text or explicitly reports `not_found`, `expired`, `forbidden`, `corrupted`, `invalid_range`, or `stale_rejected`.
+5. **Security defaults** — canonical `realpath` workspace root jail (blocks `..`, leaf symlinks, and parent-dir symlinks escaping roots), secret path & content non-caching, binary/size guards (default 5 MiB), and loopback-only HTTP default (`127.0.0.1:8741`).
+6. **4-step pipeline**:
+   - Step 1: Bypass short inputs, already-folded outputs (`[evkh:` and legacy `[Spotlight:`), full requests, and non-bash errors; return unchanged marker or LCS unified diff on reread.
+   - Step 2: Route 18 content types with 14 zero-inference deterministic parsers (`test`, `build`, `git`, `pkg`, `docker`, `k8s`, `terraform`, `gh`, `sql`, `cloud`, `log`, `diff`, `json` pretty + minified, `markdown`).
+   - Step 3: Lexical BM25 + morphological prefix/n-gram (incl. Mongolian Cyrillic inflections) + zero-dep bilingual concept expansion (EN↔EN, Mongolian Cyrillic↔EN, key CJK) + optional HTTP neural rerank over a 128-line shortlist (auto-fallback to lexical on error/timeout).
+   - Step 4: Save SHA-256 blob, update auto-sharded inverted index (`search-index/manifest.json` inline <16 docs, 16 FNV-1a shards >=16 docs), and record 7-category separated accounting (`scored`, `deterministic`, `lexical`, `incremental`, `unranked_bypass`, `held_out`, `failed_bypass`).
+
+## 2. Harness Setup Protocol
+
+Always run `detect` -> `install --dry-run` -> user confirmation -> `install` -> `doctor`.
+
+| Harness | Command | Config path (user / project) | MCP stdio | Hooks (`PreToolUse` / `PostToolUse`) |
+| --- | --- | --- | --- | --- |
+| Claude Code | `evkh install claude-code [--with-hooks] [--hook-mode assist\|enforce]` | `~/.claude.json` / `.mcp.json` | Yes | Opt-in (`updatedToolOutput`) |
+| Google Antigravity | `evkh install antigravity [--with-hooks] [--hook-mode assist\|enforce]` | `~/.gemini/antigravity-cli/mcp_config.json` | Yes | Opt-in (`overwriteResult`, App >= 2.38.0 / CLI >= 1.5.21) |
+| OpenAI Codex | `evkh install codex` | `~/.codex/config.toml` | Yes | **No** (parser rejects `updatedMCPToolOutput`) |
+| Oh My Pi (OMP) | `evkh install omp` + `evkh serve` | `~/.omp/agent/config.yml` | Optional | Loopback HTTP (`http://127.0.0.1:8741/v1/spotlight`) + optional `OMP_SPOTLIGHT=1` |
+
+- **Multi-repo rule:** In `--scope user`, `evkh install` omits `--workspace` so `evkh mcp` and hooks automatically follow each harness's active `cwd`. Pass `--scope project` or `--workspace <dir>` to pin a single repository.
+- **Undo cleanly:** `evkh uninstall <harness>` removes only `evkh`-managed MCP and hook entries without touching other servers.
+
+## 3. Local vs. Remote Host
+
+- Keep **`evkh mcp`**, hooks, and snapshot storage **local** on the machine holding your repository (direct file access, zero open ports, ~67 MiB RSS).
+- Use a second machine only for optional HTTP scoring/folding (`evkh serve`) — e.g. OMP clients or a stronger desktop hosting a neural reranker.
+- **Recommended SSH tunnel (no exposed port):**
+  - Remote host: `evkh serve --host 127.0.0.1 --port 8741`
+  - Client laptop: `ssh -N -L 8741:127.0.0.1:8741 <user>@<remote-host>`
+  - Client env: `export EVKH_SCORER_URL="http://127.0.0.1:8741/v1/score"` (and `SPOTLIGHT_URL="http://127.0.0.1:8741/v1/spotlight"` for OMP)
+- **Alternative private Tailscale IP:**
+  - Remote host: `evkh serve --host <tailscale-ip> --port 8741 --allow-non-loopback`
+  - Client env: `export EVKH_SCORER_URL="http://<tailscale-ip>:8741/v1/score"`
+- **Security notice:** `evkh serve` has no built-in auth or TLS. Never bind `0.0.0.0` on public or untrusted networks. If unreachable, `evkh` degrades cleanly to local lexical folding.
+
+## 4. CLI Command Reference
+
+Global options: `--workspace <dir>`, `--session <id>`, `--store-dir <dir>`, `--scorer-url <url>`, `--mode <conservative|balanced|aggressive>`, `--format <text|json|markdown|html>`, `--help`, `--version`.
+
+- `evkh fold [--tool <t>] [--query <q>] [--budget <0.15-0.9>] [--exit-code <n>] [--stable-prefix-lines <n>]` — fold stdin text + save snapshot.
+- `evkh read <path> [--query <q>] [--budget <n>] [--full] [--stable-prefix-lines <n>]` — root-jailed file read with incremental diff-on-reread.
+- `evkh outline <path> [--query <q>] [--max-depth <0-6>]` — structural symbols (TS/JS, Python, Go, Rust, C-family, Markdown, JSON) with 1-based spans + snapshot.
+- `evkh symbol <name> [--kind all|definitions|references] [--path <dir>] [--glob <g>] [--case-sensitive] [--include-body] [--max-body-lines <n>] [--max-matches <n>]` — cross-file definitions and references + snapshots.
+- `evkh search <pattern> [--query <q>] [--path <dir>] [--glob <g>] [--regex] [--case-sensitive] [--max-matches <n>] [--budget <n>]` — workspace search with non-exhaustive notices.
+- `evkh expand <snapshot_id> <start_line> <end_line> [--reject-stale]` — recover exact verbatim 1-based inclusive lines.
+- `evkh artifacts search <query> [--snapshot <id>] [--regex] [--limit <n>]` — search stored snapshots via auto-sharded inverted index.
+- `evkh store <list|inspect|delete|prune|clear|purge> [snapshot_id]` — manage snapshot retention and deletion.
+- `evkh serve [--host 127.0.0.1] [--port 8741] [--allow-non-loopback]` — loopback HTTP server.
+- `evkh mcp` — newline-delimited JSON-RPC 2.0 stdio MCP server (no stdout logs/banners).
+- `evkh hook <claude-code|antigravity|codex> [--event pre|post] [--hook-mode assist|enforce]` — stdin/stdout hook adapter.
+- `evkh verify-transcript <claude-code|antigravity> <path>` — replay JSONL transcripts (incl. native Antigravity CLI `transcript.jsonl`) to check schema errors, adoption, and savings.
+- `evkh detect [--target-dir <home>]` — detect installed harnesses and verified capabilities.
+- `evkh install <claude-code|antigravity|codex|omp> [--dry-run] [--with-hooks] [--hook-mode assist|enforce] [--scope user|project] [--target-dir <dir>]` — install MCP (and opt-in hooks).
+- `evkh uninstall <claude-code|antigravity|codex|omp> [--dry-run] [--scope user|project] [--target-dir <dir>]` — remove managed entries cleanly.
+- `evkh doctor` — check Node version, store writability, CLI bundle, and loopback default.
+- `evkh stats` — print separated accounting metrics.
+- `evkh bench [--compare-external]` — run 23-fixture benchmark suite and 7 release gates (optional external binary probe).
+- `evkh eval-session` — replay 3 multi-turn workflows charging MCP tool-schema overhead honestly on turn 1.
+- `evkh dashboard [--once] [--with-bench] [--host 127.0.0.1] [--port <p>]` — text/JSON/HTML dashboard.
+
+## 5. MCP Tools (`evkh mcp`, JSON-RPC 2.0 over stdio)
+
+Protocol version: `2024-11-05`. Methods: `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`.
+
+1. `evkh_read` — `{ path (req), query?, mode?, budget?, full?, stable_prefix_lines? }`
+2. `evkh_search` — `{ pattern (req), query?, path?, glob?, regex?, case_sensitive?, max_matches?, mode?, budget? }`
+3. `evkh_expand` — `{ snapshot_id (req), start_line (req), end_line (req), reject_stale? }`
+4. `evkh_search_artifacts` — `{ query (req), snapshot_id?, regex?, limit? }`
+5. `evkh_fold` — `{ text (req), query?, tool?, mode?, budget?, exit_code?, source_path?, stable_prefix_lines? }`
+6. `evkh_stats` — `{}`
+7. `evkh_store_manage` — `{ action: 'list'|'delete'|'prune'|'clear' (req), snapshot_id? }`
+8. `evkh_outline` — `{ path (req), query?, max_depth? }`
+9. `evkh_symbol` — `{ name (req), mode?: 'all'|'definitions'|'references', path?, glob?, case_sensitive?, include_body?, max_body_lines?, max_results? }`
+
+## 6. HTTP API Contract (`evkh serve`, default `127.0.0.1:8741`)
+
+- `GET /health` -> `{ ok, version, backend, model, requests, p50_ms, p95_ms, rss_bytes, cache_entries, uptime_s }`
+- `GET /metrics` -> `{ ok, version, http, accounting }`
+- `GET /v1/score` (OMP alias `GET /v1/spotlight`) -> capability metadata
+- `POST /v1/score` (OMP alias `POST /v1/spotlight`) -> accepts either:
+  - `{ items: string[], questions: string[], source?: string }` -> `{ scores: number[][], item_scores: number[], backend, model, tokens, ms, cached, fallback }`
+  - `{ items: string[], context: { task, intent?, said?, source? }, thinking?: 'low'|'med'|'high'|'max' }` -> `{ scores: number[], backend, model, tokens, ms, cached, fallback }`
+- `POST /v1/fold` -> `{ text, query?, tool?, mode?, budget?, exit_code?, source_path?, stable_prefix_lines? }` -> `FoldResult`
+- Limits & headers: 2 MiB max body (`413`), invalid JSON (`400`), method mismatch (`405`), unknown path (`404`), concurrency limit (`429`), `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
+
+## 7. Copy-Paste Agent Usage Rules (`AGENTS.md` / `CLAUDE.md`)
+
+```markdown
+## Context Folding (`evkh`)
+- For files larger than ~150 lines, prefer `evkh_outline(path, query)` or `evkh_symbol(name, mode)` before full reads.
+- Use `evkh_read(path, query)` for focused reads and incremental diff-on-reread.
+- When output contains `[omitted output lines start-end]` and `[evkh: snapshot=<id> ...]`, call `evkh_expand(snapshot_id, start, end)` to inspect exact verbatim lines before guessing.
+- Check `evkh_search_artifacts(query)` before rerunning a build/test/search command to find earlier output.
+- Never claim folded or truncated search views are exhaustive.
+```
+
+## 8. Environment Variables
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `EVKH_STORE_DIR` | `<tmpdir>/evkh-store` | Override snapshot store root (falls back to `SPOTLIGHT_STORE_DIR`) |
+| `EVKH_URL` | `http://127.0.0.1:8741/v1/score` | Default URL for `evkhClient()` (falls back to `SPOTLIGHT_URL`) |
+| `EVKH_SCORER_URL` | unset | Optional HTTP scorer URL used by CLI/MCP `--scorer-url` (lexical fallback on error) |
+| `EVKH_RERANK_MODEL` | unset | Optional local model path for `scripts/rerank_worker.py` |
+| `OMP_SPOTLIGHT` | unset | Set to `1` to enable the optional OMP compatibility extension |
+| `OMP_SPOTLIGHT_POLICY` | `mlx` | Extension scoring/folding policy |
+| `OMP_SPOTLIGHT_LEVEL` | `balanced` | Extension mode (`conservative`, `balanced`, `aggressive`) |
+| `OMP_SPOTLIGHT_THINKING` | `med` | Reasoning/thinking level sent to `/v1/spotlight` |
+| `OMP_SPOTLIGHT_TOOLS` | `read,grep,bash,find` | Comma-separated tools handled by the OMP extension |

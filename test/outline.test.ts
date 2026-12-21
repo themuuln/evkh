@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { extractOutline } from '../src/core/outline.ts';
+import { EvkhEngine } from '../src/core/pipeline.ts';
+
+describe('structural code outline & symbol navigation', () => {
+  let ws: string;
+  let storeDir: string;
+
+  beforeEach(() => {
+    ws = mkdtempSync(join(tmpdir(), 'evkh-outline-ws-'));
+    storeDir = mkdtempSync(join(tmpdir(), 'evkh-outline-store-'));
+  });
+
+  afterEach(() => {
+    rmSync(ws, { recursive: true, force: true });
+    rmSync(storeDir, { recursive: true, force: true });
+  });
+
+  it('extracts TypeScript classes, methods, interfaces, functions, and exact line ranges', () => {
+    const code = [
+      'export interface LedgerEntry {',
+      '  id: string;',
+      '  cents: number;',
+      '}',
+      '',
+      'export class LedgerService {',
+      '  reconcile(items: LedgerEntry[]): number {',
+      '    return items.reduce((s, x) => s + x.cents, 0);',
+      '  }',
+      '}',
+      '',
+      'export function formatCents(cents: number): string {',
+      '  return `$${(cents / 100).toFixed(2)}`;',
+      '}',
+    ].join('\n');
+
+    const res = extractOutline(code, 'ledger.ts', { query: 'reconcile' });
+    assert.equal(res.language, 'typescript');
+    assert.ok(res.symbols.length >= 4);
+    assert.equal(res.symbols[0].name, 'reconcile');
+    assert.equal(res.symbols[0].parent, 'LedgerService');
+    assert.equal(res.symbols[0].startLine, 7);
+    assert.equal(res.symbols[0].endLine, 9);
+  });
+
+  it('extracts Python, Go, Rust, Markdown, and JSON outlines', () => {
+    const py = extractOutline(
+      '@decorator\ndef compute(x):\n    return x + 1\n\nclass Worker:\n    def run(self):\n        pass\n',
+      'worker.py',
+    );
+    assert.equal(py.language, 'python');
+    assert.equal(py.symbols[0].name, 'compute');
+    assert.equal(py.symbols[0].startLine, 1);
+    assert.equal(py.symbols[0].endLine, 3);
+    assert.ok(py.symbols.some(s => s.name === 'Worker' && s.kind === 'class'));
+
+    const go = extractOutline(
+      'package main\n\ntype Server struct {\n  port int\n}\n\nfunc (s *Server) Start() error {\n  return nil\n}\n',
+      'server.go',
+    );
+    assert.equal(go.language, 'go');
+    assert.ok(go.symbols.some(s => s.name === 'Server' && s.kind === 'struct'));
+    assert.ok(go.symbols.some(s => s.name === 'Start' && s.parent === 'Server'));
+
+    const rs = extractOutline(
+      'pub struct Engine {\n  id: u32,\n}\n\nimpl Engine {\n  pub fn run(&self) -> u32 {\n    self.id\n  }\n}\n',
+      'lib.rs',
+    );
+    assert.equal(rs.language, 'rust');
+    assert.ok(rs.symbols.some(s => s.name === 'Engine' && s.kind === 'struct'));
+    assert.ok(rs.symbols.some(s => s.name === 'run' && s.kind === 'method'));
+
+    const md = extractOutline('# Title\nintro\n## Setup\nsteps\n## Usage\ndemo\n', 'README.md');
+    assert.equal(md.language, 'markdown');
+    assert.equal(md.symbols.length, 3);
+    assert.equal(md.symbols[1].endLine, 4);
+
+    const js = extractOutline('{\n  "name": "evkh",\n  "scripts": {\n    "test": "node --test"\n  }\n}', 'package.json');
+    assert.equal(js.language, 'json');
+    assert.ok(js.symbols.some(s => s.name === 'name'));
+    assert.ok(js.symbols.some(s => s.name === 'scripts' && s.endLine === 5));
+  });
+
+  it('saves immutable snapshot in EvkhEngine.outlineFile for verbatim evkh_expand round-trip', async () => {
+    const file = join(ws, 'service.ts');
+    const source = [
+      'export function alpha(x: number): number {',
+      '  return x * 2;',
+      '}',
+      'export function betaTarget(y: number): number {',
+      '  const adjusted = y + 42;',
+      '  return adjusted;',
+      '}',
+    ].join('\n');
+    writeFileSync(file, source, 'utf8');
+
+    const engine = new EvkhEngine({ workspaceRoots: [ws], storeDir, sessionId: 'out' });
+    const out = await engine.outlineFile('service.ts', { query: 'betaTarget' });
+    assert.ok(out.snapshotId);
+    assert.equal(out.symbols[0].name, 'betaTarget');
+    assert.match(out.formatted, /evkh outline:/);
+
+    const exp = engine.expand(out.snapshotId!, out.symbols[0].startLine, out.symbols[0].endLine);
+    assert.equal(exp.ok, true);
+    assert.equal(exp.text, 'export function betaTarget(y: number): number {\n  const adjusted = y + 42;\n  return adjusted;\n}');
+  });
+});

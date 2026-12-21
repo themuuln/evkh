@@ -1,0 +1,7 @@
+dist/
+.evkh-store/
+.spotlight-store/
+coverage/
+*.log
+.DS_Store
+node_modules/
