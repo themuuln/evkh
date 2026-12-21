@@ -33,7 +33,7 @@ describe('CLI end-to-end', () => {
     rmSync(storeDir, { recursive: true, force: true });
   });
 
-  it('supports --help, --version, fold, read, search, expand, artifacts, store, stats, detect, doctor, bench, dashboard', () => {
+  it('supports --help, --version, fold, read, expand, search, outline, symbol, artifacts, store, stats, hook, and verify-transcript', () => {
     const help = runCli(['--help']);
     assert.equal(help.status, 0);
     assert.match(help.stdout, /evkh v1\.0\.0/);
@@ -81,24 +81,10 @@ describe('CLI end-to-end', () => {
     const cleared = runCli(['store', 'clear', ...base]);
     assert.equal(cleared.status, 0);
 
-    // stats, detect, doctor
+    // stats
     const stats = runCli(['stats', ...base, '--format', 'json']);
     assert.equal(stats.status, 0);
     assert.ok(JSON.parse(stats.stdout).totalCalls >= 3);
-
-    const detect = runCli(['detect', '--format', 'json']);
-    assert.equal(detect.status, 0);
-    assert.equal(JSON.parse(detect.stdout).length, 4);
-
-    const doctor = runCli(['doctor', '--store-dir', storeDir, '--format', 'json']);
-    assert.equal(doctor.status, 0);
-    assert.equal(JSON.parse(doctor.stdout).ok, true);
-
-    // dashboard HTML
-    const dash = runCli(['dashboard', '--once', '--format', 'html', ...base]);
-    assert.equal(dash.status, 0);
-    assert.match(dash.stdout, /<!doctype html>/i);
-    assert.match(dash.stdout, /evkh Dashboard/);
 
     // outline
     const outline = runCli(['outline', 'code.ts', ...base, '--query', 'k80', '--format', 'json']);
@@ -111,13 +97,6 @@ describe('CLI end-to-end', () => {
     const symJson = JSON.parse(sym.stdout);
     assert.equal(symJson.definitions.length, 1);
     assert.equal(symJson.references.length, 1);
-
-    // eval-session
-    const evalSess = runCli(['eval-session', '--format', 'json']);
-    assert.equal(evalSess.status, 0);
-    const evalJson = JSON.parse(evalSess.stdout);
-    assert.equal(evalJson.diagnosticsRetainedPct, 100);
-    assert.equal(evalJson.exactRecoveryPct, 100);
 
     // hook --event pre
     const pre = runCli(
@@ -133,6 +112,31 @@ describe('CLI end-to-end', () => {
     const tr = runCli(['verify-transcript', 'claude-code', trPath, ...base, '--format', 'json']);
     assert.equal(tr.status, 0);
     assert.equal(JSON.parse(tr.stdout).schemaErrors, 0);
+  });
+
+  it('supports detect, doctor, dashboard, eval-session, --scorer-url fallback, and bench --compare-external', () => {
+    const base = ['--workspace', ws, '--store-dir', storeDir, '--session', 'cli-test-2'];
+
+    const detect = runCli(['detect', '--format', 'json']);
+    assert.equal(detect.status, 0);
+    assert.equal(JSON.parse(detect.stdout).length, 4);
+
+    const doctor = runCli(['doctor', '--store-dir', storeDir, '--format', 'json']);
+    assert.equal(doctor.status, 0);
+    assert.equal(JSON.parse(doctor.stdout).ok, true);
+
+    // dashboard HTML
+    const dash = runCli(['dashboard', '--once', '--format', 'html', ...base]);
+    assert.equal(dash.status, 0);
+    assert.match(dash.stdout, /<!doctype html>/i);
+    assert.match(dash.stdout, /evkh Dashboard/);
+
+    // eval-session
+    const evalSess = runCli(['eval-session', '--format', 'json']);
+    assert.equal(evalSess.status, 0);
+    const evalJson = JSON.parse(evalSess.stdout);
+    assert.equal(evalJson.diagnosticsRetainedPct, 100);
+    assert.equal(evalJson.exactRecoveryPct, 100);
 
     // fold with unreachable --scorer-url falls back cleanly to lexical folding
     const plainLines = Array.from(

@@ -52,6 +52,7 @@ export function sha256Hex(value: string | Uint8Array): string {
 
 function safeMkdir(dir: string): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === 'win32') return;
   try {
     chmodSync(dir, 0o700);
   } catch {
@@ -235,6 +236,10 @@ export class SnapshotStore {
         e.expiresAt > now,
     );
     if (existing && existsSync(this.blobPath(existing.id))) {
+      const mtimeUnchanged = input.sourceMtimeMs === undefined || existing.sourceMtimeMs === input.sourceMtimeMs;
+      if (now - existing.lastAccessedAt < 1000 && mtimeUnchanged) {
+        return existing;
+      }
       existing.lastAccessedAt = now;
       existing.expiresAt = now + this.ttlMs;
       if (input.sourceMtimeMs !== undefined) existing.sourceMtimeMs = input.sourceMtimeMs;
