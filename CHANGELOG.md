@@ -4,6 +4,16 @@ All notable changes to `evkh` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Built-in learned line ranking replaces BM25 for folding and `/v1/score`: more of the essential lines survive at about the same output size (see [`docs/neural-reranker.md`](./docs/neural-reranker.md#built-in-line-ranking)).
+- `/v1/spotlight` accepts keyed questions and zstd bodies, and `--scorer-url` can point at a Spotlight server.
+
+### Changed
+- Secrets are masked before lines are sent to an external scorer.
+- When an external scorer fails, results say why, and the fallback ranking is no longer cached.
+
 ## [1.0.0] - 2026-12-21
 
 Production-ready public release of **`evkh`** (*эвхэх* — "to fold").

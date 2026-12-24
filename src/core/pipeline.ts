@@ -16,6 +16,7 @@ import {
   detectSecretContent,
   isBinaryBuffer,
   isSecretPath,
+  maskSecretItems,
   resolveSafeWorkspacePath,
   resolveWorkspaceRoots,
 } from './security.ts';
@@ -95,6 +96,8 @@ export class EvkhEngine {
     const ledgerPath = options.persistLedger ? (options.ledgerPath ?? join(this.store.sessionDir, 'ledger.jsonl')) : options.ledgerPath;
     this.ledger = new AccountingLedger(ledgerPath);
 
+    // `/v1/spotlight` speaks the omp contract: keyed questions in, keyed answers out.
+    const spotlightContract = /\/v1\/spotlight\/?(?:\?|$)/.test(options.scorerUrl ?? '');
     let neuralFn = options.scorerFn;
     if (!neuralFn && options.scorerMode === 'hybrid' && options.scorerUrl) {
       const fetchFn = options.fetchImpl ?? fetch;
@@ -103,13 +106,31 @@ export class EvkhEngine {
         const res = await fetchFn(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items, questions, source }),
+          body: JSON.stringify(
+            spotlightContract
+              ? {
+                  items,
+                  questions: Object.fromEntries(questions.map((q, i) => [`q${i}`, q])),
+                  state: { intent: questions[0] },
+                  source,
+                }
+              : { items, questions, source },
+          ),
           signal: AbortSignal.timeout(options.neuralTimeoutMs ?? 1500),
         });
-        if (!res.ok) return undefined;
-        const json = (await res.json()) as { scores?: unknown };
-        return Array.isArray(json.scores) ? (json.scores as number[][]) : undefined;
+        if (!res.ok) throw new Error(`scorer returned HTTP ${res.status}`);
+        const json = (await res.json()) as {
+          scores?: number[][];
+          answers?: Record<string, { scores?: number[] }>;
+        };
+        if (!spotlightContract) return json.scores;
+        return questions.map((_, i) => json.answers?.[`q${i}`]?.scores ?? []);
       };
+    }
+    if (neuralFn) {
+      const send = neuralFn;
+      neuralFn = (items, questions, source) =>
+        send(maskSecretItems(items), maskSecretItems(questions), source && maskSecretItems([source])[0]);
     }
 
     this.scorer = new HybridScorer({
@@ -117,6 +138,8 @@ export class EvkhEngine {
       maxNeuralConcurrency: options.maxNeuralConcurrency ?? 1,
       neuralTimeoutMs: options.neuralTimeoutMs ?? 1500,
       neuralThresholdLines: options.neuralThresholdLines ?? 40,
+      // Spotlight servers rank a line in the context of the whole output, so they need every line.
+      neuralMaxLines: spotlightContract ? Infinity : undefined,
       neuralFn,
     });
     this.pipelineSemaphore = new Semaphore(options.maxPipelineConcurrency ?? 8, 16);
@@ -257,6 +280,7 @@ export class EvkhEngine {
           // Step 2: Deterministic fast-path parser for known formats.
           let candidate = parseDeterministic(text, contentTypeHint, foldOpts);
           let fallback = false;
+          let fallbackReason: string | undefined;
 
           // Step 3: Lexical / optional hybrid neural scoring when deterministic parser skipped.
           if (!candidate) {
@@ -265,12 +289,16 @@ export class EvkhEngine {
             if (!semantic && this.scorer.mode === 'hybrid' && options.query && options.query.trim()) {
               const scored = await this.scorer.score(text.split('\n'), [options.query], options.sourcePath);
               fallback = scored.fallback;
+              fallbackReason = scored.fallbackReason;
               if (scored.backend === 'hybrid') {
                 semantic = scored.itemScores;
                 usedNeural = true;
               }
             }
             const folded = foldDetailed(text, { ...foldOpts, semantic });
+            if (fallbackReason) {
+              folded.warnings = [...folded.warnings, `Neural scorer unavailable (${fallbackReason}); used lexical ranking.`];
+            }
             if (folded.folded) {
               candidate = {
                 ...folded,
@@ -281,6 +309,7 @@ export class EvkhEngine {
               return {
                 result: { ...folded, contentType: contentTypeHint },
                 fallback,
+                error: fallbackReason,
               };
             }
           }
@@ -414,6 +443,7 @@ export class EvkhEngine {
               report,
             },
             fallback,
+            error: fallbackReason,
           };
         }, options.exitCode !== undefined ? 2000 : 1500);
       } catch (err) {

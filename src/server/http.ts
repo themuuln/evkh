@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import * as zlib from 'node:zlib';
 import { Semaphore, SemaphoreLimitError, percentile } from '../core/limits.ts';
 import type { EvkhEngine } from '../core/pipeline.ts';
 import type { EvkhCallContext } from '../core/types.ts';
@@ -74,7 +75,27 @@ function readJsonBody(
 
     req.on('end', () => {
       if (done) return;
-      const raw = Buffer.concat(chunks).toString('utf8');
+      let bytes: Buffer = Buffer.concat(chunks);
+      const encoding = req.headers?.['content-encoding'];
+      if (encoding && encoding !== 'identity') {
+        // zstd needs Node 22.15+; older runtimes answer 415 and the client falls back.
+        if (encoding !== 'zstd' || typeof zlib.zstdDecompressSync !== 'function') {
+          finish({ ok: false, status: 415, error: `Unsupported Content-Encoding: ${encoding}` });
+          return;
+        }
+        try {
+          bytes = zlib.zstdDecompressSync(bytes, { maxOutputLength: maxBytes });
+        } catch (err) {
+          const tooLarge = err instanceof Error && 'code' in err && err.code === 'ERR_BUFFER_TOO_LARGE';
+          finish(
+            tooLarge
+              ? { ok: false, status: 413, error: `Request body exceeds ${maxBytes} bytes.` }
+              : { ok: false, status: 400, error: 'Invalid zstd body.' },
+          );
+          return;
+        }
+      }
+      const raw = bytes.toString('utf8');
       if (!raw.trim()) {
         finish({ ok: false, status: 400, error: 'Empty JSON body.' });
         return;
@@ -129,7 +150,7 @@ export async function handleHttpRequest(
       ok: true,
       version: EVKH_VERSION,
       backend: engine.scorer.mode,
-      model: engine.scorer.mode === 'hybrid' ? 'hybrid-bm25-neural' : 'bm25-structural',
+      model: engine.scorer.mode === 'hybrid' ? 'hybrid-bm25-neural' : 'line-gbdt',
       requests: state.requests,
       p50_ms: state.latenciesMs.length ? Number(percentile(state.latenciesMs, 50).toFixed(2)) : null,
       p95_ms: state.latenciesMs.length ? Number(percentile(state.latenciesMs, 95).toFixed(2)) : null,
@@ -166,7 +187,7 @@ export async function handleHttpRequest(
         ok: true,
         version: EVKH_VERSION,
         backend: engine.scorer.mode,
-        model: engine.scorer.mode === 'hybrid' ? 'hybrid-bm25-neural' : 'bm25-structural',
+        model: engine.scorer.mode === 'hybrid' ? 'hybrid-bm25-neural' : 'line-gbdt',
         mode: engine.mode,
       });
       return;
@@ -194,11 +215,20 @@ export async function handleHttpRequest(
 
     const items = payload.items as string[];
     const hasContext = payload.context && typeof payload.context === 'object' && !Array.isArray(payload.context);
-    const hasQuestions = Array.isArray(payload.questions) && payload.questions.every(q => typeof q === 'string');
+    const keyed =
+      payload.questions && typeof payload.questions === 'object' && !Array.isArray(payload.questions)
+        ? Object.entries(payload.questions)
+        : undefined;
+    const questionList = keyed ? keyed.map(([, q]) => q) : payload.questions;
+    const hasQuestions =
+      Array.isArray(questionList) &&
+      (!keyed || keyed.length > 0) &&
+      questionList.every((q): q is string => typeof q === 'string');
 
     if (!hasContext && !hasQuestions) {
       writeJson(res, 400, {
-        error: 'Expected either "questions" (string[]) or "context" ({ task, intent?, said?, source? }).',
+        error:
+          'Expected "questions" (string[] or { id: string }) or "context" ({ task, intent?, said?, source? }).',
       });
       return;
     }
@@ -207,7 +237,7 @@ export async function handleHttpRequest(
     try {
       const result = await state.semaphore.run(async () => {
         const questions = hasQuestions
-          ? (payload.questions as string[])
+          ? (questionList as string[])
           : buildQuestionsFromContext(payload.context as EvkhCallContext);
         const source =
           typeof payload.source === 'string'
@@ -223,11 +253,20 @@ export async function handleHttpRequest(
       state.latenciesMs.push(ms);
       if (state.latenciesMs.length > 500) state.latenciesMs.shift();
 
-      if (hasContext && !hasQuestions) {
+      if (keyed) {
+        writeJson(res, 200, {
+          answers: Object.fromEntries(keyed.map(([id], i) => [id, { scores: result.scores[i] }])),
+          usage: { input_tokens: result.tokens },
+          backend: result.backend,
+          ms,
+          cached: result.cached,
+          fallback: result.fallback,
+        });
+      } else if (hasContext && !hasQuestions) {
         writeJson(res, 200, {
           scores: result.itemScores,
           backend: result.backend,
-          model: result.backend === 'hybrid' ? 'hybrid-bm25-neural' : 'bm25-structural',
+          model: result.backend === 'hybrid' ? 'hybrid-bm25-neural' : 'line-gbdt',
           tokens: result.tokens,
           ms,
           cached: result.cached,
@@ -238,7 +277,7 @@ export async function handleHttpRequest(
           scores: result.scores,
           item_scores: result.itemScores,
           backend: result.backend,
-          model: result.backend === 'hybrid' ? 'hybrid-bm25-neural' : 'bm25-structural',
+          model: result.backend === 'hybrid' ? 'hybrid-bm25-neural' : 'line-gbdt',
           tokens: result.tokens,
           ms,
           cached: result.cached,

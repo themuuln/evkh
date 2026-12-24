@@ -96,7 +96,7 @@ Status updated for `evkh` v1.0.0 (all P0 and P1 deliverables shipped and tested;
 | P0 | Workspace isolation | **Shipped** | `src/core/security.ts`; root jail, symlink-escape rejection, secret path/content blocking, binary/size limits, no shell exec in MCP (`test/security.test.ts`, `test/mcp.test.ts`) |
 | P0 | CPU controls and fast paths | **Shipped** | `src/core/limits.ts`, `src/core/parsers.ts`, `local.ts`; short bypass, deterministic parsers, semaphore, single-thread worker env vars (`test/parsers.test.ts`, `test/bench.test.ts`) |
 | P0 | Accounting and failure handling | **Shipped** | `src/core/accounting.ts`, `src/core/pipeline.ts`; 7 separated categories, actual net vs hypothetical, fail-safe bypass (`test/accounting.test.ts`) |
-| P0 | Distribution rights | **Shipped** | MIT [`LICENSE`](../LICENSE), [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md), [`docs/distribution-rights.md`](./distribution-rights.md); zero bundled deps or weights |
+| P0 | Distribution rights | **Shipped** | MIT [`LICENSE`](../LICENSE), [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md), [`docs/distribution-rights.md`](./distribution-rights.md); zero bundled deps or third-party weights |
 | P1 | Incremental reads and artifact search | **Shipped** | `src/core/incremental.ts`, `src/core/artifacts.ts`; unchanged marker, unified diff-on-reread, BM25/regex snapshot search (`test/incremental.test.ts`) |
 | P1 | Content and cache awareness | **Shipped** | `src/core/router.ts`, `src/core/fold.ts`; routes 18 content types (14 deterministic parsers), `stablePrefixLines`, strict anchored-header idempotency (`test/fold.test.ts`, `test/parsers.test.ts`) |
 | P1 | Harness adapters and installation | **Shipped** | `src/adapters/{detect,hooks,installer}.ts`; opt-in Claude Code (`settings.json` hooks/statusLine + `.claude.json`/`.mcp.json` MCP) / Antigravity hooks, Codex pass-through, dry-run/install/uninstall/doctor (`test/adapters.test.ts`) |
@@ -118,11 +118,11 @@ Earlier private prototype neural samples used five uncached synthetic requests (
 | --- | --- | --- | --- | --- |
 | Active CPU per request | ≤100% | 92–197% | 93.1% (1 core bounded, avg across 23 fixtures) | PASS |
 | Peak CPU | ≤120% | 229% | Bounded to 1 logical core (single-threaded JS) | PASS |
-| Memory footprint | <150 MiB | 76–78 MiB | 108.3 MiB peak RSS | PASS |
+| Memory footprint | <150 MiB | 76–78 MiB | 112.17 MiB peak RSS | PASS |
 | Short-result bypass | <5 ms | Not measured | 0.014 ms | PASS |
-| Deterministic path p95 | <20 ms | Not measured | 5.57 ms | PASS |
-| Full pipeline p95 latency | <200 ms | 89–159 ms | 7.18 ms | PASS |
-| Tool-output reduction | 50–80%+ on eligible outputs | Incremental benefit unknown | 71.23% gross / 71.23% net | PASS |
+| Deterministic path p95 | <20 ms | Not measured | 4.811 ms | PASS |
+| Full pipeline p95 latency | <200 ms | 89–159 ms | 7.713 ms | PASS |
+| Tool-output reduction | 50–80%+ on eligible outputs | Incremental benefit unknown | 70.2% gross / 70.2% net | PASS |
 | Critical diagnostic retention | 100% | Not measured | 100% | PASS |
 | Exact recovery | 100% within retention window | Host-dependent | 100% (SHA-256 verified) | PASS |
 

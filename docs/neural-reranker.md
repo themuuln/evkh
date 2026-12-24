@@ -1,8 +1,24 @@
 # Optional Local Neural Reranker
 
-`evkh` ships with **zero bundled model weights** and runs completely offline using deterministic format parsers plus a clean-room BM25/morphological scorer.
+`evkh` runs completely offline using deterministic format parsers plus a small built-in line-ranking model. No third-party weights are bundled.
 
-If you want optional local neural reranking on top of the lexical shortlist (`shortlistForNeural`, capped at 128 candidate lines so neural CPU stays bounded), you can wire either:
+## Built-in line ranking
+
+When no parser applies and the caller passes no scores, `src/core/line-model.ts` ranks the lines: 288 gradient-boosted trees over 63 features per line (query match, line shape, surroundings, position). It is 70 KB, has no dependencies, and takes about 2 ms for a typical 24 KB output. The query must share at least one term with the text; otherwise the output passes through unchanged.
+
+Share of the essential lines kept, on 385 held-out real tool outputs over 3,900 characters (output passed through unfolded counts as fully kept). Essential lines were marked by a language model in two independent passes, not by people:
+
+| Mode | Lines kept before (BM25) | Lines kept now | Output size before | Output size now |
+| --- | ---: | ---: | ---: | ---: |
+| `conservative` | 84.9% | 87.6% | 80.7% | 80.5% |
+| `balanced` | 70.7% | 75.3% | 64.3% | 65.3% |
+| `aggressive` | 58.9% | 64.6% | 53.6% | 54.8% |
+
+Cut lines stay recoverable from the snapshot store.
+
+## External rerankers
+
+If you want optional local neural reranking on top of the built-in shortlist (`shortlistForNeural`, capped at 128 candidate lines so neural CPU stays bounded), you can wire either:
 
 1. **A local or tunneled HTTP scorer** via `--scorer-url <url>` / `EVKH_SCORER_URL` (for `evkh` CLI/MCP/HTTP) or `EVKH_URL` (for `evkhClient()`), implementing `POST /v1/score` (or `/v1/spotlight`). If unreachable, `evkh` automatically falls back to local lexical folding.
 2. **The included optional Python stdio worker** [`scripts/rerank_worker.py`](../scripts/rerank_worker.py).

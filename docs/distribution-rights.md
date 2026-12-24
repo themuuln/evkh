@@ -17,4 +17,4 @@ If a downstream distributor later bundles an optional Python worker, model check
 4. **Tokenizer and vocabulary files** — verify redistribution permission for WordPiece/SentencePiece/BPE assets.
 5. **Attribution and NOTICE file** — record upstream commit hashes, checksums, and licenses in `THIRD_PARTY_LICENSES.md`.
 
-Because `evkh` v1.0.0 ships purely with deterministic parsers and a clean-room BM25/structural scorer (plus an optional pluggable user-supplied scorer interface), it is clear for immediate public MIT distribution.
+Because `evkh` v1.0.0 ships with deterministic parsers, a clean-room BM25/structural scorer and its own line-ranking model (plus an optional pluggable user-supplied scorer interface), no third-party code or weights restrict MIT distribution. The line-ranking model was trained on private tool outputs labelled by a commercial language model: it contains only numeric thresholds, but the owner should confirm that provider's terms before publishing a release with it.

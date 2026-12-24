@@ -2,7 +2,7 @@
 
 ## Bundled Runtime Dependencies
 
-`evkh` v1.0.0 has **zero** runtime npm dependencies and bundles **zero** third-party model weights, tokenizers, or derived matrices.
+`evkh` v1.0.0 has **zero** runtime npm dependencies and bundles **zero** third-party model weights, tokenizers, or derived matrices. The line-ranking model in `src/core/line-model-data.ts` was trained for `evkh`; see [`docs/neural-reranker.md`](./docs/neural-reranker.md#built-in-line-ranking).
 
 - Core source code, deterministic parsers, lexical BM25 scorer, snapshot store, CLI, stdio MCP server, HTTP server, adapters, benchmark suite, and dashboard renderer are original MIT-licensed code (see [LICENSE](./LICENSE)).
 - Runtime uses standard Node.js (>=20) or Bun (>=1.2) built-in modules only.

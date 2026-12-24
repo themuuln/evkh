@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
+import * as zlib from 'node:zlib';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { evkhClient, spotlightClient } from '../local.ts';
 import { EvkhEngine } from '../src/core/pipeline.ts';
@@ -18,7 +19,7 @@ async function dispatch(
   state: ReturnType<typeof createHttpState>,
   method: string,
   url: string,
-  body?: string,
+  body?: string | Buffer,
   extraHeaders?: Record<string, string>,
 ): Promise<{ statusCode: number; headers: Record<string, unknown>; body: any }> {
   const req = new PassThrough();
@@ -95,6 +96,61 @@ describe('HTTP server contract & spotlightClient', () => {
     const addr = server.address();
     assert.ok(addr && typeof addr === 'object' && addr.port > 0);
     await new Promise<void>(resolve => server.close(() => resolve()));
+  });
+
+  it('speaks the omp wire contract on /v1/spotlight, including zstd bodies', async () => {
+    const engine = new EvkhEngine({ workspaceRoots: [ws], storeDir });
+    const items = ['noise one', 'const targetToken = 1;', 'noise two'];
+    const body = JSON.stringify({ items, state: { intent: 'targetToken' }, questions: { line: 'targetToken' } });
+    const plain = await dispatch(engine, createHttpState(), 'POST', '/v1/spotlight', body);
+    assert.equal(plain.statusCode, 200);
+    const scores: number[] = plain.body.answers.line.scores;
+    assert.equal(scores.length, items.length);
+    assert.equal(scores.indexOf(Math.max(...scores)), 1);
+    assert.ok(plain.body.usage.input_tokens > 0);
+
+    if (typeof zlib.zstdCompressSync === 'function') {
+      const headers = { 'content-encoding': 'zstd' };
+      const packed = await dispatch(engine, createHttpState(), 'POST', '/v1/spotlight', zlib.zstdCompressSync(body), headers);
+      assert.deepEqual(packed.body.answers, plain.body.answers);
+      const bomb = zlib.zstdCompressSync(Buffer.alloc(3 * 1024 * 1024, 32));
+      assert.equal((await dispatch(engine, createHttpState(), 'POST', '/v1/spotlight', bomb, headers)).statusCode, 413);
+      assert.equal((await dispatch(engine, createHttpState(), 'POST', '/v1/spotlight', 'junk', headers)).statusCode, 400);
+    }
+    assert.equal(
+      (await dispatch(engine, createHttpState(), 'POST', '/v1/spotlight', body, { 'content-encoding': 'br' })).statusCode,
+      415,
+    );
+  });
+
+  it('ranks through a spotlight server, masks secrets, and recovers after an outage', async () => {
+    const lines = Array.from({ length: 200 }, (_, i) => `row ${i} plain`);
+    lines[150] = 'Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345';
+    const sent: { items: string[]; questions: Record<string, string> }[] = [];
+    let down = true;
+    const engine = new EvkhEngine({
+      workspaceRoots: [ws],
+      storeDir,
+      scorerMode: 'hybrid',
+      scorerUrl: 'http://scorer.test/v1/spotlight',
+      fetchImpl: (async (_url: string, init: RequestInit) => {
+        if (down) return new Response('busy', { status: 503 });
+        const req = JSON.parse(String(init.body)) as (typeof sent)[number];
+        sent.push(req);
+        return Response.json({ answers: { q0: { scores: req.items.map((_, i) => (i === 77 ? 1 : 0)) } } });
+      }) as typeof fetch,
+    });
+    const failed = await engine.scoreItems(lines, ['which row matters']);
+    assert.equal(failed.fallback, true);
+    assert.match(failed.fallbackReason ?? '', /HTTP 503/);
+
+    down = false;
+    const ranked = await engine.scoreItems(lines, ['which row matters']);
+    assert.equal(ranked.backend, 'hybrid');
+    assert.equal(ranked.itemScores.indexOf(Math.max(...ranked.itemScores)), 77);
+    assert.equal(sent[0].items.length, lines.length);
+    assert.deepEqual(sent[0].questions, { q0: 'which row matters' });
+    assert.equal(sent[0].items[150], '[REDACTED]');
   });
 
   it('serves GET/POST /v1/score and OMP alias /v1/spotlight (both shapes), /v1/fold, /health, /metrics, and error codes', async () => {

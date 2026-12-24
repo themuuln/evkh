@@ -18,7 +18,9 @@ src/
     index-store.ts         Auto-sharded bounded persistent inverted index (search-index/)
     router.ts              Content classifier (18 types incl. git/pkg/docker/k8s/terraform/gh/sql/cloud)
     parsers.ts             14 zero-inference deterministic parsers with exact line masks
-    scorer.ts              BM25 + morphological + seed-lexicon + structural scorer, neural shortlister
+    line-model.ts          Learned line ranking: per-line features + in-process gradient-boosted trees
+    line-model-data.ts     Generated tree thresholds and leaf values (no text)
+    scorer.ts              Line-model scoring, BM25 for multi-line passages, neural shortlister
     security.ts            Workspace root jail, symlink escape, ReDoS regex guard, full-text secret/binary guards
     store.ts               File-locked workspace/session immutable SHA-256 snapshot store + tombstones + index
     incremental.ts         LCS unified diff generator & unchanged/diff-on-reread handler
@@ -143,7 +145,7 @@ Example `tools/call` request:
   "scores": [[0.05, 4.12, 0.05]],
   "item_scores": [0.05, 4.12, 0.05],
   "backend": "lexical",
-  "model": "bm25-structural",
+  "model": "line-gbdt",
   "tokens": 18,
   "ms": 0.42,
   "cached": false,
@@ -169,7 +171,7 @@ Example `tools/call` request:
 {
   "scores": [0.05, 4.12, 0.05],
   "backend": "lexical",
-  "model": "bm25-structural",
+  "model": "line-gbdt",
   "tokens": 21,
   "ms": 0.31,
   "cached": false,
@@ -184,7 +186,7 @@ Example `tools/call` request:
   "ok": true,
   "version": "1.0.0",
   "backend": "lexical",
-  "model": "bm25-structural",
+  "model": "line-gbdt",
   "requests": 12,
   "p50_ms": 0.4,
   "p95_ms": 1.2,

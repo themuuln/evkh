@@ -151,6 +151,7 @@ describe('CLI end-to-end', () => {
     const fbJson = JSON.parse(fallbackFold.stdout);
     assert.equal(fbJson.folded, true);
     assert.match(fbJson.output, /scorerFallbackNeedle/);
+    assert.match(fbJson.warnings.join('\n'), /Neural scorer unavailable/);
 
     // bench JSON + --compare-external (assert structural & safety invariants here;
     // strict wall-clock latency/RSS gates are enforced by test/bench.test.ts and release:check).

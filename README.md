@@ -25,8 +25,8 @@
 
 `evkh` shrinks large tool outputs (builds, tests, git, npm/pnpm/pip/cargo, Docker, kubectl, Terraform, GitHub Actions, SQL/psql, cloud deploys, logs, diffs, JSON, code, and search results) before they burn context tokens — while keeping **100% of critical diagnostics, exit codes, and truncation notices**, and storing immutable SHA-256-verified snapshots inside a workspace-isolated store with an auto-sharded persistent inverted index so agents can recover exact verbatim omitted lines on demand.
 
-- **Zero runtime dependencies** — pure TypeScript with standard Node.js / Bun built-ins only (`186.9 kB` gzipped tarball).
-- **No cloud account, no private server, no bundled model weights** — runs fully offline over stdio or loopback (`127.0.0.1`). Optional single-threaded reranker worker included in [`scripts/rerank_worker.py`](./scripts/rerank_worker.py).
+- **Zero runtime dependencies** — pure TypeScript with standard Node.js / Bun built-ins only (`380.4 kB` gzipped tarball).
+- **No cloud account, no private server, no model download** (line ranking is a built-in 70 KB tree model) — runs fully offline over stdio or loopback (`127.0.0.1`). Optional single-threaded reranker worker included in [`scripts/rerank_worker.py`](./scripts/rerank_worker.py).
 - **Multilingual + Mongolian vowel-elision morphology + bilingual seed lexicon** — Unicode + camelCase + prefix/suffix/n-gram similarity matching Latin, **Mongolian Cyrillic agglutinative inflections & vowel elision (*эгшиг гээгдэх ёс*)** (`төлбөр` → `төлбөрийн`, `ажил` → `ажлын`, `мэдээлэл` → `мэдээллийн`, `газар` → `газрын`, `өдөр` → `өдрийн`), Mongolian stopword filtering, a compact 11-domain clean-room **Mongolian Cyrillic↔EN & EN↔EN seed lexicon** (`санах ой хэтэрсэн гацалт` → `OOMKilled` / `heap allocation`), CJK unigrams/bigrams, Arabic, and Devanagari.
 - **Safe by design** — canonical workspace root jail, symlink-escape rejection, ReDoS-guarded regex compilation, full-text secret scanning (up to 5 MiB, incl. DB URLs, JWTs, API keys), binary skipping, file-locked atomic store writes, HTTP cross-origin rejection (`403`) + concurrency semaphore on `/v1/score` and `/v1/fold`, and zero shell execution tools over MCP.
 - **Dual build (Node-only or Bun)** — build and run with pure Node.js (`>= 22.18`) using `stripTypeScriptTypes`, or produce compact single-file ESM bundles with Bun.
@@ -221,7 +221,7 @@ node dist/cli.js dashboard --once --format html --with-bench > dashboard.html
 
 | Command | Description |
 | --- | --- |
-| `fold` | Fold stdin text with deterministic parsers, BM25/morphological ranking, and snapshot storage |
+| `fold` | Fold stdin text with deterministic parsers, learned line ranking, and snapshot storage |
 | `read <path>` | Read a workspace file (root-jailed) with incremental unchanged/diff-on-reread |
 | `outline <path>` | Extract structural symbols with exact 1-based line ranges + snapshot for `evkh_expand` |
 | `symbol <name>` | Cross-file symbol definition & reference lookup (`--kind all\|definitions\|references`, `--include-body`) |
@@ -411,11 +411,11 @@ Full methodology and all 23 fixture definitions live in [`docs/benchmarks.md`](.
 
 | Strategy | Gross reduction | Net reduction | Diag retention | Evidence recall | Exact recovery | Det p95 | Peak RSS | Modeled $/1k calls* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `raw` | 0% | 0% | 100% | 100% | 100% | 0 ms | 71.41 MiB | $3.7629 |
-| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0 ms | 108.31 MiB | $1.8186 |
-| `lexical_only` | 63.86% | 63.86% | 100% | 100% | 13.04% | 0 ms | 124.94 MiB | $1.3296 |
-| **`evkh_auto`** | **71.23%** | **71.23%** | **100%** | **100%** | **100%** | **5.57 ms** | **108.3 MiB** | **$1.0605** |
-| `evkh_hybrid_sim` *(oracle sim)* | 71.7% | 71.7% | 100% | 100% | 100% | 4.521 ms | 146.67 MiB | $1.0436 |
+| `raw` | 0% | 0% | 100% | 100% | 100% | 0 ms | 72.39 MiB | $3.7629 |
+| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0 ms | 112.17 MiB | $1.8186 |
+| `lexical_only` | 61.35% | 61.35% | 100% | 100% | 13.04% | 0 ms | 151.56 MiB | $1.4196 |
+| **`evkh_auto`** | **70.2%** | **70.2%** | **100%** | **100%** | **100%** | **4.811 ms** | **112.17 MiB** | **$1.097** |
+| `evkh_hybrid_sim` *(oracle sim)* | 70.33% | 70.33% | 100% | 100% | 100% | 4.709 ms | 153.38 MiB | $1.0925 |
 
 ### 2. Multi-Turn Workflow Token Savings & Break-Even (`evkh eval-session`)
 
@@ -447,10 +447,10 @@ Extrapolated from `evkh_auto`'s measured reduction across the 22 eligible fixtur
 | Critical diagnostic retention | 100% | 100% | PASS |
 | Exact SHA-256 snapshot recovery | 100% | 100% | PASS |
 | Short-result bypass latency | <5 ms | 0.014 ms | PASS |
-| Deterministic path p95 latency | <20 ms | 5.57 ms | PASS |
-| Full pipeline p95 latency | <200 ms | 7.18 ms | PASS |
-| Peak RSS memory footprint | <150 MiB | 108.3 MiB | PASS |
-| Eligible output reduction | 50–80%+ | 71.23% (net 71.23%) | PASS |
+| Deterministic path p95 latency | <20 ms | 4.811 ms | PASS |
+| Full pipeline p95 latency | <200 ms | 7.713 ms | PASS |
+| Peak RSS memory footprint | <150 MiB | 112.17 MiB | PASS |
+| Eligible output reduction | 50–80%+ | 70.2% (net 70.2%) | PASS |
 
 External competitors (RTK, Context Mode, Headroom, Token Optimizer MCP) were probed via `--compare-external` and reported honestly as `not_installed` in this environment; no third-party numbers are fabricated.
 
