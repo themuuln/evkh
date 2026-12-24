@@ -1,18 +1,18 @@
 # evkh — Complete LLM Reference (`llms-full.txt`)
 
-> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime npm dependencies, zero bundled model weights, zero shell execution over MCP.
+> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime npm dependencies, no model download (built-in 70 KB line-ranking tree model), zero shell execution over MCP.
 
 ## 1. Architecture & Core Invariants
 
 1. **Zero runtime dependencies** — pure TypeScript using Node.js (`>= 20`; `>= 22.18` for pure Node build) or Bun built-ins only.
-2. **Zero bundled model weights or datasets** — MIT clean. Optional neural rerankers live strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
+2. **No third-party model weights and no datasets** — the only bundled model is evkh's own line ranker, `src/core/line-model-data.ts` (tree thresholds only). Optional neural rerankers live strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
 3. **Zero shell execution over MCP** — `evkh mcp` exposes only 9 file/symbol/text/store tools.
 4. **1-based exact recovery invariant** — every omission marker `[omitted output lines start-end]` maps 1-to-1 to original lines in an immutable SHA-256-verified blob (`0o700`/`0o600`). Calling `evkh_expand(snapshot_id, start, end)` recovers verbatim text or explicitly reports `not_found`, `expired`, `forbidden`, `corrupted`, `invalid_range`, or `stale_rejected`.
 5. **Security defaults** — canonical `realpath` workspace root jail (blocks `..`, leaf symlinks, and parent-dir symlinks escaping roots), ReDoS-guarded regex compilation, secret path & full-text content scanning (up to 5 MiB, incl. DB URLs/JWTs/API keys), binary/size guards (default 5 MiB), exclusive `index.lock` concurrent-write guard, loopback-only HTTP default (`127.0.0.1:8741`), cross-origin `403`, and semaphore limits on `/v1/score`, `/v1/spotlight`, and `/v1/fold`.
 6. **4-step pipeline**:
    - Step 1: Bypass short inputs, already-folded outputs (`[evkh:` and legacy `[Spotlight:`), full requests, and non-bash errors; return unchanged marker or LCS unified diff on reread.
    - Step 2: Route 18 content types with 14 zero-inference deterministic parsers (`test`, `build`, `git`, `pkg`, `docker`, `k8s`, `terraform`, `gh`, `sql`, `cloud`, `log`, `diff`, `json` pretty + minified, `markdown`).
-   - Step 3: Lexical BM25 + morphological prefix/n-gram (incl. Mongolian Cyrillic inflections) + zero-dep bilingual concept expansion (EN↔EN, Mongolian Cyrillic↔EN, key CJK) + optional HTTP neural rerank over a 128-line shortlist (auto-fallback to lexical on error/timeout).
+   - Step 3: Built-in learned line ranking (gradient-boosted trees over query match, line shape and surroundings; Mongolian Cyrillic and CJK queries also match their English terms) + optional HTTP neural rerank over a 128-line shortlist (auto-fallback to lexical on error/timeout).
    - Step 4: Save SHA-256 blob, update auto-sharded inverted index (`search-index/manifest.json` inline <16 docs, 16 FNV-1a shards >=16 docs), and record 7-category separated accounting (`scored`, `deterministic`, `lexical`, `incremental`, `unranked_bypass`, `held_out`, `failed_bypass`).
 
 ## 2. Harness Setup Protocol

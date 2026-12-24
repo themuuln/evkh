@@ -1,4 +1,5 @@
 import { buildQueryTerms, estimateTokens, morphMatchScore, rawTokens, splitWords, STOPWORDS } from './tokenizer.ts';
+import { rankLines } from './line-model.ts';
 import { expandSemanticTerms } from './semantic-lite.ts';
 import type { ContentType, FoldMode, FoldOptions, FoldResult, FoldTraceCounts, FoldTraceDraft, LineRange } from './types.ts';
 
@@ -818,13 +819,15 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
 
   const scores = new Float64Array(lineCount);
   const strongEvidence = new Uint8Array(lineCount);
+  // Without caller-supplied scores the trained model ranks alone: mixing BM25 back in lowered recall.
+  const learned = semanticNormalized ? undefined : rankLines(rawLines, queryText);
+  const maxLearned = learned?.reduce((max, value) => Math.max(max, value), 0) || 1;
   for (let i = 0; i < lineCount; i++) {
     const lexicalNormalized = maxLexical > 0 ? lexical[i] / maxLexical : 0;
-    const score = semanticNormalized
-      ? lexicalNormalized * (1 - settings.semantic) + semanticNormalized[i] * settings.semantic
-      : lexicalNormalized;
+    const relevance = learned ? learned[i] / maxLearned : semanticNormalized![i];
+    const score = learned ? relevance : lexicalNormalized * (1 - settings.semantic) + relevance * settings.semantic;
     scores[i] = maxExact > 0 ? score + 0.1 * (exactSignals[i] / maxExact) : score;
-    if (evidence[i] || (semanticNormalized && semanticNormalized[i] >= 0.6)) strongEvidence[i] = 1;
+    if (evidence[i] || relevance >= 0.6) strongEvidence[i] = 1;
   }
 
   const keep = new Uint8Array(lineCount);
@@ -871,7 +874,8 @@ export function foldDetailed(text: string, options: FoldOptions = {}): FoldResul
       : settings.budget;
   const adaptedBudget = Math.max(0.2, Math.min(0.82, requestedBudget - 0.18 * repeatedShare));
   const target = text.length * adaptedBudget;
-  let radius = settings.radius;
+  // The model already scores neighbours, so fixed context would only take room from better lines.
+  let radius = learned ? 0 : settings.radius;
   if (isFind) radius = 0;
   else if (isGrep || isRead) radius = Math.max(1, radius);
 

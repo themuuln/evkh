@@ -25,7 +25,7 @@ Instructions for AI coding agents installing, using, or contributing to **`evkh`
 Keep these invariants intact:
 
 1. **Zero runtime npm dependencies** — Node.js / Bun built-ins only.
-2. **Zero bundled model weights or datasets** — optional rerankers sit strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
+2. **No third-party model weights, no datasets** — the only bundled model is our own line ranker (`src/core/line-model-data.ts`, generated: never edit by hand); its features in `src/core/line-model.ts` must match training. Optional rerankers sit strictly behind `--scorer-url` / `EVKH_SCORER_URL` or `scripts/rerank_worker.py`.
 3. **Zero shell execution over MCP** — `evkh mcp` exposes only read/outline/symbol/search/expand/fold/stats/store tools.
 4. **1-based exact recovery invariant** — `[omitted output lines start-end]` must map 1-to-1 to original snapshot lines.
 5. **Erasable TypeScript syntax** — use `import type` and explicit `.ts` relative extensions; avoid `enum`, `namespace`, and parameter properties.

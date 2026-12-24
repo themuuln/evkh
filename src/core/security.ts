@@ -185,6 +185,31 @@ export function detectSecretContent(text: string): boolean {
   return false;
 }
 
+const PRIVATE_KEY_BEGIN_RE = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_KEY_END_RE = /-----END [A-Z ]*PRIVATE KEY-----/;
+const SECRET_CONTENT_REPLACERS = SECRET_CONTENT_PATTERNS.map(re => new RegExp(re.source, `${re.flags}g`));
+
+/**
+ * Replace secrets with `[REDACTED]` before text leaves the process. Item count and order are
+ * preserved, and private key bodies are masked across items until their END marker.
+ */
+export function maskSecretItems(items: string[]): string[] {
+  if (!detectSecretContent(items.join('\n'))) return items;
+  let insideKey = false;
+  return items.map(item =>
+    item
+      .split('\n')
+      .map(line => {
+        if (insideKey || PRIVATE_KEY_BEGIN_RE.test(line)) {
+          insideKey = !PRIVATE_KEY_END_RE.test(line);
+          return '[REDACTED]';
+        }
+        return SECRET_CONTENT_REPLACERS.reduce((masked, re) => masked.replace(re, '[REDACTED]'), line);
+      })
+      .join('\n'),
+  );
+}
+
 export function isBinaryBuffer(buf: Uint8Array): boolean {
   const limit = Math.min(buf.length, 8192);
   if (limit === 0) return false;

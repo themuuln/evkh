@@ -185,6 +185,15 @@ declare module 'node:crypto' {
   export function randomUUID(): string;
 }
 
+declare module 'node:zlib' {
+  /** Absent before Node 22.15. */
+  export const zstdCompressSync: ((data: string | Uint8Array) => Buffer) | undefined;
+  /** Absent before Node 22.15. */
+  export const zstdDecompressSync:
+    | ((data: Uint8Array, options?: { maxOutputLength?: number }) => Buffer)
+    | undefined;
+}
+
 declare module 'node:readline' {
   export interface Interface {
     on(event: 'line', listener: (line: string) => void): this;

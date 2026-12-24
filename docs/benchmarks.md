@@ -49,11 +49,11 @@ Defined in [`src/bench/fixtures.ts`](../src/bench/fixtures.ts):
 
 | Strategy | Gross reduction | Net reduction | Diag retention | Evidence recall | Exact recovery | Short bypass | Det p95 | Full p95 | Active CPU | Peak RSS | Modeled $/1k calls* |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `raw` | 0% | 0% | 100% | 100% | 100% | 0.002 ms | 0 ms | 0.004 ms | 85.5% | 71.41 MiB | $3.7629 |
-| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0.001 ms | 0 ms | 0.012 ms | 96.8% | 108.31 MiB | $1.8186 |
-| `lexical_only` | 63.86% | 63.86% | 100% | 100% | 13.04% | 0.003 ms | 0 ms | 3.432 ms | 100% | 124.94 MiB | $1.3296 |
-| `evkh_auto` | 71.23% | 71.23% | 100% | 100% | 100% | 0.014 ms | 5.57 ms | 7.18 ms | 93.1% | 108.3 MiB | $1.0605 |
-| `evkh_hybrid_sim` *(oracle sim)* | 71.7% | 71.7% | 100% | 100% | 100% | 0.007 ms | 4.521 ms | 5.043 ms | 100% | 146.67 MiB | $1.0436 |
+| `raw` | 0% | 0% | 100% | 100% | 100% | 0.002 ms | 0 ms | 0.003 ms | 99.3% | 72.39 MiB | $3.7629 |
+| `unranked_head_tail` | 81.41% | 50.01% | 70.18% | 41.67% | 8.7% | 0.001 ms | 0 ms | 0.013 ms | 94% | 112.17 MiB | $1.8186 |
+| `lexical_only` | 61.35% | 61.35% | 100% | 100% | 13.04% | 0.003 ms | 0 ms | 7.15 ms | 100% | 151.56 MiB | $1.4196 |
+| `evkh_auto` | 70.2% | 70.2% | 100% | 100% | 100% | 0.013 ms | 4.811 ms | 7.713 ms | 100% | 112.17 MiB | $1.097 |
+| `evkh_hybrid_sim` *(oracle sim)* | 70.33% | 70.33% | 100% | 100% | 100% | 0.007 ms | 4.709 ms | 4.709 ms | 100% | 153.38 MiB | $1.0925 |
 
 ## Release Gates (`evkh_auto`)
 
@@ -61,11 +61,11 @@ Defined in [`src/bench/fixtures.ts`](../src/bench/fixtures.ts):
 | --- | --- | --- | --- |
 | Critical diagnostic retention | 100% | 100% | PASS |
 | Exact SHA-256 snapshot recovery | 100% | 100% | PASS |
-| Short-result bypass latency | <5 ms | 0.014 ms | PASS |
-| Deterministic path p95 latency | <20 ms | 5.57 ms | PASS |
-| Full pipeline p95 latency | <200 ms | 7.18 ms | PASS |
-| Peak RSS memory footprint | <150 MiB | 108.3 MiB | PASS |
-| Eligible output reduction | 50–80%+ | 71.23% (net 71.23%) | PASS |
+| Short-result bypass latency | <5 ms | 0.013 ms | PASS |
+| Deterministic path p95 latency | <20 ms | 4.811 ms | PASS |
+| Full pipeline p95 latency | <200 ms | 7.713 ms | PASS |
+| Peak RSS memory footprint | <150 MiB | 112.17 MiB | PASS |
+| Eligible output reduction | 50–80%+ | 70.2% (net 70.2%) | PASS |
 
 ## Multi-Turn Session Evaluation (`evkh eval-session`)
 

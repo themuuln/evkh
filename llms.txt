@@ -1,6 +1,6 @@
 # evkh
 
-> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime dependencies, zero bundled model weights, zero shell execution over MCP, 14 deterministic format parsers, 9 safe stdio MCP tools, multi-language outlines and cross-file symbol lookup, auto-sharded inverted artifact index, and native Mongolian Cyrillic inflection + vowel-elision (*эгшиг гээгдэх ёс*) + 11-domain seed lexicon recall.
+> Local-first, CPU-bounded, reversible context folding (from Mongolian *эвхэх* — "to fold") and exact SHA-256 evidence recovery for AI coding agents. Zero runtime dependencies, no model download (built-in 70 KB line-ranking tree model), zero shell execution over MCP, 14 deterministic format parsers, 9 safe stdio MCP tools, multi-language outlines and cross-file symbol lookup, auto-sharded inverted artifact index, and native Mongolian Cyrillic inflection + vowel-elision (*эгшиг гээгдэх ёс*) + 11-domain seed lexicon recall.
 
 ## Quick Setup for AI Agents
 
@@ -21,7 +21,7 @@
 - `evkh_search`: Literal/regex/glob workspace search with budget folding and non-exhaustive notices.
 - `evkh_expand`: Recover exact verbatim 1-based inclusive lines from an immutable SHA-256 snapshot.
 - `evkh_search_artifacts`: Search stored snapshots via auto-sharded persistent inverted index without rerunning commands.
-- `evkh_fold`: Fold arbitrary text using 14 deterministic parsers, BM25/morphology/concept expansion, and snapshot recovery.
+- `evkh_fold`: Fold arbitrary text using 14 deterministic parsers, a built-in line-ranking model, and snapshot recovery.
 - `evkh_stats`: Report separated 7-category accounting (actual net vs. hypothetical savings, recovery rate, latency, RSS).
 - `evkh_store_manage`: List, delete, prune expired entries, or clear the workspace/session snapshot store.
 

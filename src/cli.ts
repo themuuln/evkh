@@ -250,6 +250,7 @@ async function main(): Promise<void> {
       if (format === 'json') {
         process.stdout.write(JSON.stringify(res, null, 2) + '\n');
       } else {
+        for (const warning of res.warnings) process.stderr.write(`evkh: ${warning}\n`);
         process.stdout.write(res.output + (res.output.endsWith('\n') ? '' : '\n'));
       }
       return;

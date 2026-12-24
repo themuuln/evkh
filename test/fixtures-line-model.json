@@ -1,0 +1,89 @@
+{
+ "lines": [
+  "> make test",
+  "=== RUN   TestCheckout",
+  "    checkout_test.go:41: creating cart for user 1182",
+  "    checkout_test.go:58: POST /payments returned 402",
+  "--- FAIL: TestCheckout (0.31s)",
+  "2026-01-04 10:22:11 ERROR payment declined: card_expired orderId=8841",
+  "АЛДАА: төлбөрийн хүсэлт амжилтгүй боллоо",
+  "✓ TestCart passed",
+  "import { retryPolicy } from \"./retry\"",
+  "  export async function chargeCard(orderId: string) {",
+  "+    if (attempts > 3) return declined;",
+  "-    return true",
+  "src/billing/charge.ts:77:  const maxRetries = 3",
+  "| id | status | total |",
+  "",
+  "}",
+  "exit status 1"
+ ],
+ "cases": [
+  {
+   "query": "why did the payment fail",
+   "p": [
+    0.3931808,
+    0.4788701,
+    0.5789976,
+    0.6273065,
+    0.6733199,
+    0.6139402,
+    0.4942067,
+    0.4481724,
+    0.4244216,
+    0.3565128,
+    0.3649928,
+    0.2791329,
+    0.2983317,
+    0.3184532,
+    0.14706,
+    0.1900211,
+    0.11832
+   ]
+  },
+  {
+   "query": "find where retryPolicy is defined",
+   "p": [
+    0.3428559,
+    0.3648082,
+    0.4322138,
+    0.4212254,
+    0.4835034,
+    0.4571388,
+    0.486468,
+    0.4980713,
+    0.6454951,
+    0.5106278,
+    0.5217356,
+    0.4143394,
+    0.4623304,
+    0.4039196,
+    0.2305428,
+    0.2996909,
+    0.1871604
+   ]
+  },
+  {
+   "query": "төлбөр яагаад амжилтгүй болсон",
+   "p": [
+    0.3534298,
+    0.3756721,
+    0.5329315,
+    0.5217354,
+    0.5584348,
+    0.5216243,
+    0.6221553,
+    0.5096021,
+    0.5056225,
+    0.4857292,
+    0.4943261,
+    0.3184142,
+    0.3466652,
+    0.4160826,
+    0.2395834,
+    0.2875619,
+    0.1840894
+   ]
+  }
+ ]
+}

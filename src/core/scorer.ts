@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { buildQueryTerms, estimateTokens, morphMatchScore, splitWords } from './tokenizer.ts';
+import { rankLines } from './line-model.ts';
 import { expandSemanticTerms } from './semantic-lite.ts';
 import { DIAG_START, EXIT_OR_TRUNCATION_RE, stripLinePrefix, templateOf } from './fold.ts';
 import { LruCache, Semaphore } from './limits.ts';
@@ -136,6 +137,17 @@ export function scoreLinesLexical(
   return { scores: rows, itemScores, tokens };
 }
 
+/** The model was trained on single lines; multi-line passages stay with BM25. */
+function scoreLocally(items: string[], questions: string[], source?: string): LexicalScoreOutput {
+  if (items.some((item) => item.includes('\n'))) return scoreLinesLexical(items, questions, source);
+  const scores = (questions.length ? questions : ['']).map((question) => rankLines(items, question));
+  return {
+    scores,
+    itemScores: items.map((_, i) => Math.max(...scores.map((row) => row[i]))),
+    tokens: estimateTokens(items.join('\n')),
+  };
+}
+
 /**
  * Shortlist top lexical candidates plus boundary/diagnostic anchors so optional
  * neural ranking never wastes CPU scoring thousands of noise lines.
@@ -174,6 +186,8 @@ export interface HybridScorerOptions {
   neuralTimeoutMs?: number;
   cacheEntries?: number;
   neuralThresholdLines?: number;
+  /** Most lines sent to the neural scorer; longer inputs are shortlisted lexically first. */
+  neuralMaxLines?: number;
   neuralFn?: (items: string[], questions: string[], source?: string) => Promise<number[][] | undefined>;
 }
 
@@ -192,6 +206,7 @@ export class HybridScorer {
   private readonly semaphore: Semaphore;
   private readonly timeoutMs: number;
   private readonly thresholdLines: number;
+  private readonly maxLines: number;
   private readonly cache: LruCache<string, Omit<ScoreResult, 'cached'>>;
   private readonly neuralFn?: (items: string[], questions: string[], source?: string) => Promise<number[][] | undefined>;
 
@@ -200,6 +215,7 @@ export class HybridScorer {
     this.semaphore = new Semaphore(options.maxNeuralConcurrency ?? 1, 8);
     this.timeoutMs = options.neuralTimeoutMs ?? 1500;
     this.thresholdLines = options.neuralThresholdLines ?? 40;
+    this.maxLines = options.neuralMaxLines ?? 128;
     this.cache = new LruCache(options.cacheEntries ?? 128);
     this.neuralFn = options.neuralFn;
   }
@@ -222,7 +238,7 @@ export class HybridScorer {
       return { ...cached, cached: true };
     }
 
-    const lex = scoreLinesLexical(items, questions, source);
+    const lex = scoreLocally(items, questions, source);
     let result: Omit<ScoreResult, 'cached'> = {
       ...lex,
       backend: 'lexical',
@@ -230,7 +246,7 @@ export class HybridScorer {
     };
 
     if (this.mode === 'hybrid' && this.neuralFn && items.length >= this.thresholdLines) {
-      const shortlist = shortlistForNeural(items, lex.itemScores, 128);
+      const shortlist = shortlistForNeural(items, lex.itemScores, this.maxLines);
       const shortlistedItems = shortlist.map(idx => items[idx]);
       try {
         const neuralRows = await this.semaphore.run(
@@ -280,7 +296,8 @@ export class HybridScorer {
       }
     }
 
-    this.cache.set(key, result);
+    // A fallback is a transient outage: caching it would pin this input to lexical ranking.
+    if (!result.fallback) this.cache.set(key, result);
     return { ...result, cached: false };
   }
 }
